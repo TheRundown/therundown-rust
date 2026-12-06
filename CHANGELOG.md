@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this crate are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## 1.0.0 - 2026-12-06
+
+First release.
+
+### Added
+
+- `therundown::Client` with a typed async method for every REST endpoint of the API: V2 (`sports`, `events`, `markets`, `odds`, `futures`, `promotions`, `teams`, `players`, `stats`, `reference`, `public`) and legacy V1 (`client.v1()`).
+- Typed request builders and typed `serde` response models for every operation, generated from the API's OpenAPI description and checked against live responses. Response fields are `Option`s and unknown fields are ignored so API additions never break callers.
+- `Paginator<T>` (reached via `.items()` on cursor-paged requests) implementing both `.next().await` and `futures_util::Stream`.
+- API key from `Client::builder().api_key(...)`, `Client::with_api_key(...)` or the `THERUNDOWN_API_KEY` environment variable, sent in the `X-TheRundown-Key` header or, with `query_auth(true)`, as the `key` query parameter. The key is removed from error messages, `Debug` output and URLs.
+- Retries with exponential backoff and jitter for connection errors, timeouts, 408, 429 and 5xx responses, honoring `Retry-After`. Configurable for the client and for one call.
+- Timeouts for the client and for one call.
+- Typed errors (`thiserror::Error`): `Error::Api(Box<ApiError>)` with status, code, message, request id, plan upgrade details and `ResponseMeta`; helper predicates (`is_bad_request`, `is_authentication`, `is_permission_denied`, `is_not_found`, `is_rate_limit`, `is_server`, `is_connection`, `is_timeout`); plus `ConnectionError`, `UnexpectedResponseError`, `Error::MissingApiKey`, `Error::InvalidArgument` and WebSocket stream errors.
+- Usage and rate-limit headers on every `Response<T>` (`response.meta.data_points()`, `data_points_remaining()`, `rate_limit()`, `tier()`, `request_id()` and more).
+- WebSocket streams: `client.stream().markets()`, `client.stream().multiplexed()` and `client.stream().v1()`, with typed `StreamMessage` variants, heartbeat monitoring, automatic reconnect with backoff, resubscribe after reconnect, play-by-play resume, gap detection and a clean close.
+- `client.request(method, path)` for API paths this version of the crate has no method for yet.
+- `#![forbid(unsafe_code)]`, Rust 1.88 and later, `tokio` + `reqwest` + `rustls` (no OpenSSL required).
