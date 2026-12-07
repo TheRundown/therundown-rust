@@ -10,9 +10,9 @@ mod support;
 use support::contract::{check, Case};
 use therundown::models::ParlayBookRequest;
 use therundown::{
-    AffiliateInclude, DateFormat, DevigMethod, EventInclude, LineInclude, LineScope, OddsFormat,
-    ParticipantType, Period, PromotionStatusFilter, PromotionType, ScheduleInclude, SortOrder, TotalSide,
-    V1EventInclude, V1EventsInclude,
+    AffiliateInclude, DateFormat, DevigMethod, DislocationSort, EventInclude, LineInclude, LineScope,
+    OddsFormat, ParticipantType, Period, PromotionStatusFilter, PromotionType, ScheduleInclude, SortOrder,
+    TotalSide, V1EventInclude, V1EventsInclude, VenueType,
 };
 
 #[tokio::test]
@@ -1258,6 +1258,183 @@ async fn v2_get_consensus_by_sport_and_date() {
             .send()
             .await
             .map(support::contract::erase)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn v2_get_dislocations() {
+    let case = Case {
+        id: "v2GetDislocations",
+        name: "client.odds().dislocations",
+        method: "GET",
+        path: "/api/v2/odds/dislocations",
+        query: &[
+            ("event_id", "abc123"),
+            ("odds_format", "probability"),
+            ("market_id", "25"),
+            ("period_id", "25"),
+            ("line", "2026"),
+            ("include_alternates", "true"),
+            ("affiliate_ids", "19,23"),
+            ("venue_type", "all"),
+            ("min_edge_bps", "25"),
+            ("min_liquidity_usd", "2.5"),
+            ("sort", "profit"),
+            ("devig", "curve"),
+            ("min_books", "25"),
+            ("limit", "25"),
+        ],
+        keyless: false,
+        has_fixture: true,
+        empty: "{}",
+        body: None,
+    };
+    check(case, |client| async move {
+        client
+            .odds()
+            .dislocations("abc123")
+            .odds_format(OddsFormat::Probability)
+            .market_id(25)
+            .period_id(25)
+            .line("2026")
+            .include_alternates(true)
+            .affiliate_ids([19, 23])
+            .venue_type(VenueType::All)
+            .min_edge_bps(25)
+            .min_liquidity_usd(2.5)
+            .sort(DislocationSort::Profit)
+            .devig(DevigMethod::Curve)
+            .min_books(25)
+            .limit(25)
+            .send()
+            .await
+            .map(support::contract::erase)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn v2_get_event_dislocations() {
+    let case = Case {
+        id: "v2GetEventDislocations",
+        name: "client.odds().dislocations_for_event",
+        method: "GET",
+        path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/odds/dislocations",
+        query: &[
+            ("odds_format", "probability"),
+            ("market_id", "25"),
+            ("period_id", "25"),
+            ("line", "2026"),
+            ("include_alternates", "true"),
+            ("affiliate_ids", "19,23"),
+            ("venue_type", "all"),
+            ("min_edge_bps", "25"),
+            ("min_liquidity_usd", "2.5"),
+            ("sort", "profit"),
+            ("devig", "curve"),
+            ("min_books", "25"),
+            ("limit", "25"),
+        ],
+        keyless: false,
+        has_fixture: true,
+        empty: "{}",
+        body: None,
+    };
+    check(case, |client| async move {
+        client
+            .odds()
+            .dislocations_for_event("1a8bcd066bbf23306db3403ae621f279")
+            .odds_format(OddsFormat::Probability)
+            .market_id(25)
+            .period_id(25)
+            .line("2026")
+            .include_alternates(true)
+            .affiliate_ids([19, 23])
+            .venue_type(VenueType::All)
+            .min_edge_bps(25)
+            .min_liquidity_usd(2.5)
+            .sort(DislocationSort::Profit)
+            .devig(DevigMethod::Curve)
+            .min_books(25)
+            .limit(25)
+            .send()
+            .await
+            .map(support::contract::erase)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn v2_get_dislocations_by_sport_and_date() {
+    let case = Case {
+        id: "v2GetDislocationsBySportAndDate",
+        name: "client.odds().dislocations_by_date",
+        method: "GET",
+        path: "/api/v2/sports/4/odds/dislocations/2026-12-06",
+        query: &[
+            ("offset", "25"),
+            ("odds_format", "probability"),
+            ("market_id", "25"),
+            ("period_id", "25"),
+            ("line", "2026"),
+            ("include_alternates", "true"),
+            ("affiliate_ids", "19,23"),
+            ("venue_type", "all"),
+            ("min_edge_bps", "25"),
+            ("min_liquidity_usd", "2.5"),
+            ("sort", "profit"),
+            ("devig", "curve"),
+            ("min_books", "25"),
+            ("sample_limit", "25"),
+            ("limit", "25"),
+        ],
+        keyless: false,
+        has_fixture: true,
+        empty: "{}",
+        body: None,
+    };
+    check(case, |client| async move {
+        client
+            .odds()
+            .dislocations_by_date(4, "2026-12-06")
+            .offset(25)
+            .odds_format(OddsFormat::Probability)
+            .market_id(25)
+            .period_id(25)
+            .line("2026")
+            .include_alternates(true)
+            .affiliate_ids([19, 23])
+            .venue_type(VenueType::All)
+            .min_edge_bps(25)
+            .min_liquidity_usd(2.5)
+            .sort(DislocationSort::Profit)
+            .devig(DevigMethod::Curve)
+            .min_books(25)
+            .sample_limit(25)
+            .limit(25)
+            .send()
+            .await
+            .map(support::contract::erase)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn v2_get_odds_sample() {
+    let case = Case {
+        id: "v2GetOddsSample",
+        name: "client.odds().sample",
+        method: "GET",
+        path: "/api/v2/odds/sample",
+        query: &[],
+        keyless: false,
+        has_fixture: true,
+        empty: "{}",
+        body: None,
+    };
+    check(case, |client| async move {
+        client.odds().sample().send().await.map(support::contract::erase)
     })
     .await;
 }

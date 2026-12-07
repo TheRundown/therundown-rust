@@ -54,7 +54,8 @@ impl Client {
         Markets { client: self }
     }
 
-    /// Derived odds views: best price, consensus, steamers, outliers and same-book parlay prices.
+    /// Derived odds views: best price, consensus, dislocations, steamers, outliers, sample
+    /// showcase and same-book parlay prices.
     pub fn odds(&self) -> Odds<'_> {
         Odds { client: self }
     }

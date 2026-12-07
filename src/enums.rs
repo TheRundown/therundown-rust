@@ -501,6 +501,76 @@ impl AsRef<str> for DevigMethod {
     }
 }
 
+/// The values the API accepts for a venue type parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum VenueType {
+    /// `exchange`
+    Exchange,
+    /// `sportsbook`
+    Sportsbook,
+    /// `all`
+    All,
+}
+
+impl VenueType {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Exchange => "exchange",
+            Self::Sportsbook => "sportsbook",
+            Self::All => "all",
+        }
+    }
+}
+
+impl std::fmt::Display for VenueType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl AsRef<str> for VenueType {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+/// The values the API accepts for a dislocation sort parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum DislocationSort {
+    /// `edge`
+    Edge,
+    /// `ev`
+    Ev,
+    /// `profit`
+    Profit,
+}
+
+impl DislocationSort {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Edge => "edge",
+            Self::Ev => "ev",
+            Self::Profit => "profit",
+        }
+    }
+}
+
+impl std::fmt::Display for DislocationSort {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl AsRef<str> for DislocationSort {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
 /// The values the API accepts for a promotion type parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
