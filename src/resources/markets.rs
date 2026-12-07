@@ -438,7 +438,7 @@ impl MarketsAvailableRequest {
         self
     }
 
-    /// Set to 1 to add distinct enabled matching sportsbook coverage in book_count. Omitted and
+    /// Set to 1 to add event_count and open_event_count to each market definition. Omitted and
     /// all other values keep the legacy response shape.
     pub fn include_counts(mut self, value: bool) -> Self {
         self.include_counts = Some(value);
@@ -541,7 +541,7 @@ impl MarketsAvailableByDateRequest {
         self
     }
 
-    /// Set to 1 to add distinct enabled matching sportsbook coverage in book_count. Omitted and
+    /// Set to 1 to add event_count and open_event_count to each market definition. Omitted and
     /// all other values keep the legacy response shape.
     pub fn include_counts(mut self, value: bool) -> Self {
         self.include_counts = Some(value);

@@ -2,6 +2,17 @@
 
 All notable changes to this crate are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- `client.odds().dislocations`, `client.odds().dislocations_for_event` and `client.odds().dislocations_by_date` for the cross-venue dislocations endpoints, with `VenueType` and `DislocationSort` parameter enums and `DislocationRow` / `DislocationsResponse` models.
+- `client.odds().sample` for the fixed `GET /api/v2/odds/sample` showcase (`OddsSampleResponse`, zero data points).
+
+### Changed
+
+- Public odds, schedule and tournament events now use the shared `Score`, `Schedule` and `TeamNormalized` types. The shorter duplicate models (`PublicOddsScore`, `PublicOddsTeam`, `PublicScheduleUpcomingEventSchedule` and the other public copies) are gone, because those fields are in the OpenAPI description.
+
 ## 1.0.0 - 2026-12-06
 
 First release.

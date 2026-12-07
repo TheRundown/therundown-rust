@@ -814,7 +814,7 @@ pub struct LiveGameStateSoccer {
 #[serde(default)]
 #[non_exhaustive]
 pub struct LiveGameStateTennis {
-    /// Team ID of the side serving. It matches the event's home or away team ID.
+    /// Team ID of the side serving. Matches the event's home or away team ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub serving_team_id: Option<i64>,
     /// Games won by the away side in the current set.
@@ -844,7 +844,8 @@ pub struct LiveGameStateTennis {
 
 /// Real-time game-state snapshot embedded on live event payloads. Requires the live game state
 /// entitlement (Ultra plan or higher); keys without it never receive this field. Sport-specific
-/// blocks (`mlb`, `football`, `basketball`, `hockey`) are present only for the relevant sport.
+/// blocks (`mlb`, `football`, `basketball`, `hockey`, `soccer`, `tennis`) are present only for
+/// the relevant sport.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -855,8 +856,8 @@ pub struct LiveGameState {
     /// Sport identifier returned by the sports directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sport_id: Option<i64>,
-    /// Sport slug: `mlb`, `nba`, `nba-summer`, `ncaab`, `nfl`, `ncaaf`, `nhl`, `wnba`, or
-    /// `soccer`.
+    /// Sport slug: `mlb`, `nba`, `nba-summer`, `ncaab`, `nfl`, `ncaaf`, `nhl`, `wnba`, `soccer`,
+    /// or `tennis`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sport: Option<String>,
     /// Current period/inning/quarter number.
@@ -2357,6 +2358,179 @@ pub struct BulkConsensusResponse {
     pub consensus: Vec<ConsensusMarket>,
 }
 
+/// Ranked positive-edge price dislocation compared against fair-value sportsbook consensus.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct DislocationRow {
+    /// TheRundown event identifier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<String>,
+    /// TheRundown sport or league identifier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sport_id: Option<i64>,
+    /// Prematch two-way market identifier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub market_id: Option<i64>,
+    /// Market period identifier; 0 is full game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub period_id: Option<i64>,
+    /// Stored line value or selection label when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// Matched side within the two-way proposition (side_a or side_b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub side: Option<String>,
+    /// Participant identifier for the dislocated side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub participant_id: Option<i64>,
+    /// Participant type identifier when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub participant_type: Option<i64>,
+    /// Market participant identifier when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub market_participant_id: Option<i64>,
+    /// Venue affiliate identifier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub affiliate_id: Option<i64>,
+    /// Display name of the exchange or sportsbook quoting the price.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub affiliate_name: Option<String>,
+    /// Venue classification (exchange or sportsbook).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub venue_type: Option<String>,
+    /// Quoted price at the venue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub posted_price: Option<String>,
+    /// Decimal payout multiplier of the quoted price.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub posted_decimal: Option<f64>,
+    /// Implied win probability of the quoted price (1 / posted_decimal).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub posted_implied_probability: Option<f64>,
+    /// De-vigged fair win probability from the sportsbook consensus core.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fair_probability: Option<f64>,
+    /// Fair decimal odds (1 / fair_probability).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fair_decimal: Option<f64>,
+    /// Fair American price corresponding to fair_probability.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fair_price: Option<f64>,
+    /// Positive probability edge in basis points.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dislocation_bps: Option<i64>,
+    /// Expected value percentage relative to fair_probability.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ev_pct: Option<f64>,
+    /// Full Kelly staking fraction for the dislocation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kelly_fraction: Option<f64>,
+    /// Top-of-book available stake in USD when reported by an exchange.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub liquidity_usd: Option<f64>,
+    /// Executable stake size in USD at top of book.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub executable_stake_usd: Option<f64>,
+    /// Estimated expected profit in USD at top of book.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimated_executable_profit_usd: Option<f64>,
+    /// Liquidity depth basis (top_of_book when exchange liquidity is present).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub liquidity_depth_level: Option<String>,
+    /// Number of independent sportsbook clusters in the fair consensus.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub independent_books_used: Option<i64>,
+    /// Margin-removal method used (power, multiplicative, shin, or curve).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub devig_method: Option<String>,
+    /// UTC timestamp of the venue quote.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+/// Cross-venue dislocations response.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct DislocationsResponse {
+    /// Response source, freshness, result count and diagnostic metadata.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<OddsDiscoveryMeta>,
+    /// Ranked positive-edge dislocation rows.
+    #[serde(
+        deserialize_with = "crate::values::list",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub dislocations: Vec<DislocationRow>,
+}
+
+/// The `OddsSampleUpgradeOption` object of the API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct OddsSampleUpgradeOption {
+    /// Plan key (starter_weekly, starter, ultra_weekly).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    /// Display price and cadence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price: Option<String>,
+    /// Included data-point allowance for the plan cadence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allowance: Option<String>,
+    /// Summary of capabilities included on the plan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub highlights: Option<String>,
+    /// Relative pricing page URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// Fixed single-event V2 odds showcase response (0 data points).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct OddsSampleResponse {
+    /// Always true; identifies a fixed showcase fixture rather than live odds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample: Option<bool>,
+    /// Explanation of the fixed showcase fixture and its evaluation scope.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Upgrade options.
+    #[serde(
+        deserialize_with = "crate::values::list",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub upgrade_options: Vec<OddsSampleUpgradeOption>,
+    /// Sample event metadata and teams.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event: Option<serde_json::Map<String, serde_json::Value>>,
+    /// Sample Moneyline and Player Points market trees with sharp sportsbooks and prediction
+    /// exchanges.
+    #[serde(
+        deserialize_with = "crate::values::list",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub markets: Vec<serde_json::Map<String, serde_json::Value>>,
+    /// Sample opening line snapshot (Starter+).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub openers: Option<serde_json::Map<String, serde_json::Value>>,
+    /// Sample closing line snapshot (Starter+).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closing: Option<serde_json::Map<String, serde_json::Value>>,
+    /// Sample fair-value sportsbook consensus with exchange cross-checks (Ultra+).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub consensus: Option<serde_json::Map<String, serde_json::Value>>,
+    /// Sample ranked positive-edge cross-venue dislocation rows (Ultra+).
+    #[serde(
+        deserialize_with = "crate::values::list",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub dislocations: Vec<DislocationRow>,
+}
+
 /// Steamer response.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -2527,7 +2701,7 @@ pub struct ParlayLegRequest {
     pub event_id: String,
     /// Required market-definition ID for this leg; zero is rejected.
     pub market_id: i64,
-    /// Market period identifier; 0 is full game.
+    /// Optional market period identifier; defaults to 0 (full game) when omitted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<i64>,
     /// Identifier of the team, player or other selection participant.
@@ -2539,7 +2713,9 @@ pub struct ParlayLegRequest {
     /// Identifier of the event-market participant row.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_participant_id: Option<i64>,
-    /// Use over or under for total-style markets.
+    /// Ranking hint for total-style markets (over ranks the lowest line first, under ranks the
+    /// highest line first). It does not choose between Over and Under; pass participant_id or
+    /// line to select the side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<String>,
     /// Stored line value or selection label. Exact-line filters compare this string after
@@ -3606,288 +3782,6 @@ pub struct PublicOddsOpeningMarket {
     pub participants: Vec<PublicOddsOpeningMarketParticipant>,
 }
 
-/// Event status, scores and venue/broadcast metadata available for this snapshot.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicOddsScore {
-    /// TheRundown event identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_id: Option<String>,
-    /// Source-normalized event status code.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status: Option<String>,
-    /// Away team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id_away: Option<i64>,
-    /// Home team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id_home: Option<i64>,
-    /// 1 when the away team is the declared winner; 0 otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_away: Option<i64>,
-    /// 1 when the home team is the declared winner; 0 otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_home: Option<i64>,
-    /// Away team score.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub score_away: Option<i64>,
-    /// Home team score.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub score_home: Option<i64>,
-    /// Away scores by period, in period order.
-    #[serde(
-        deserialize_with = "crate::values::list",
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub score_away_by_period: Vec<i64>,
-    /// Home scores by period, in period order.
-    #[serde(
-        deserialize_with = "crate::values::list",
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub score_home_by_period: Vec<i64>,
-    /// Venue name.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_name: Option<String>,
-    /// Venue city/region string.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_location: Option<String>,
-    /// Source game-clock value in seconds.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub game_clock: Option<i64>,
-    /// Human-readable game clock.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub display_clock: Option<String>,
-    /// Current source game period number.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub game_period: Option<i64>,
-    /// Broadcast network or streaming service names.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub broadcast: Option<String>,
-    /// Human-readable event status detail.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status_detail: Option<String>,
-    /// UTC timestamp when this score or game-state record was updated.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
-    /// Clock-running flag when supplied. Omitted when unavailable.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_clock_running: Option<bool>,
-    /// Home side's score for each innings. Cricket only.
-    #[serde(
-        deserialize_with = "crate::values::list",
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub cricket_score_home_by_period: Vec<CricketInningsScore>,
-    /// Away side's score for each innings. Cricket only.
-    #[serde(
-        deserialize_with = "crate::values::list",
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub cricket_score_away_by_period: Vec<CricketInningsScore>,
-    /// Runs scored by the home side. Cricket only; omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_runs_home: Option<i64>,
-    /// Runs scored by the away side. Cricket only; omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_runs_away: Option<i64>,
-    /// Wickets lost by the home side. Cricket only; omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_wickets_home: Option<i64>,
-    /// Wickets lost by the away side. Cricket only; omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_wickets_away: Option<i64>,
-    /// Overs faced by the home side, such as 8.3 for eight overs and three balls. Cricket only;
-    /// omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_overs_home: Option<f64>,
-    /// Overs faced by the away side, such as 8.3 for eight overs and three balls. Cricket only;
-    /// omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_overs_away: Option<f64>,
-}
-
-/// Conference membership, when supplied.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicOddsConference {
-    /// TheRundown conference identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_id: Option<i64>,
-    /// TheRundown sport or league identifier; see the Sports reference.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sport_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Division the conference belongs to, when set (for example `1`, FBS, in NCAA Football).
-    /// Omitted otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division_id: Option<i64>,
-}
-
-/// Division membership, when supplied.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicOddsDivision {
-    /// TheRundown division identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division_id: Option<i64>,
-    /// TheRundown conference identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_id: Option<i64>,
-    /// TheRundown sport or league identifier; see the Sports reference.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sport_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-}
-
-/// One item of `teams` in `PublicOddsEvent`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicOddsTeam {
-    /// TheRundown team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Team nickname or mascot; may be empty.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mascot: Option<String>,
-    /// Display abbreviation for the team or competitor.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub abbreviation: Option<String>,
-    /// TheRundown conference identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_id: Option<i64>,
-    /// TheRundown division identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division_id: Option<i64>,
-    /// Team poll ranking; 99 represents unranked in the public schedule.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ranking: Option<i64>,
-    /// Human-readable season record.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub record: Option<String>,
-    /// True for the designated away team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_away: Option<bool>,
-    /// True for the designated home team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_home: Option<bool>,
-    /// Conference membership, when supplied.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference: Option<PublicOddsConference>,
-    /// Division membership, when supplied.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division: Option<PublicOddsDivision>,
-    /// Optional lowercase three-letter nationality code for an athlete represented as a team (for
-    /// example usa). Omitted when unavailable; ordinary team-sport teams are unaffected.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub country_code: Option<String>,
-}
-
-/// One item of `teams_normalized` in `PublicOddsEvent`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicOddsNormalizedTeam {
-    /// TheRundown team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Team nickname or mascot; may be empty.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mascot: Option<String>,
-    /// Display abbreviation for the team or competitor.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub abbreviation: Option<String>,
-    /// TheRundown conference identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_id: Option<i64>,
-    /// TheRundown division identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division_id: Option<i64>,
-    /// Team poll ranking; 99 represents unranked in the public schedule.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ranking: Option<i64>,
-    /// Human-readable season record.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub record: Option<String>,
-    /// True for the designated away team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_away: Option<bool>,
-    /// True for the designated home team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_home: Option<bool>,
-    /// Conference membership, when supplied.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference: Option<PublicOddsConference>,
-    /// Division membership, when supplied.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division: Option<PublicOddsDivision>,
-    /// Optional lowercase three-letter nationality code for an athlete represented as a team (for
-    /// example usa). Omitted when unavailable; ordinary team-sport teams are unaffected.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub country_code: Option<String>,
-}
-
-/// Season and fixture metadata.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicOddsSchedule {
-    /// Display name of the league.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub league_name: Option<String>,
-    /// Whether the fixture is a conference matchup.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_competition: Option<bool>,
-    /// Source season phase label.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_type: Option<String>,
-    /// Season year identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_year: Option<i64>,
-    /// Optional short headline identifying a special event or round.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_headline: Option<String>,
-    /// Display name of the fixture.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_name: Option<String>,
-    /// Reported attendance as a source-formatted string.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub attendance: Option<String>,
-    /// Display name of the conference associated with the event.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_name: Option<String>,
-    /// Game number for a true MLB doubleheader. Omitted for ordinary and standalone makeup games.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub game_number: Option<i64>,
-    /// Structured MLB doubleheader or makeup classification. Omitted for ordinary games. Known
-    /// values: `doubleheader`, `makeup`, `doubleheader_makeup`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub game_type: Option<String>,
-    /// Numeric week identifier within the season, when applicable.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub week: Option<i64>,
-    /// Display name of the week or round.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub week_name: Option<String>,
-    /// Additional week or round detail, when available.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub week_detail: Option<String>,
-}
-
 /// One value of the `prices` map in `PublicOddsMarketLine`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -4012,22 +3906,22 @@ pub struct PublicOddsEvent {
     pub event_date: Option<String>,
     /// Event status, scores and venue/broadcast metadata available for this snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub score: Option<PublicOddsScore>,
-    /// Legacy team representation; use teams_normalized for new integrations.
+    pub score: Option<Score>,
+    /// Teams or individual competitors associated with the event.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
-    pub teams: Vec<PublicOddsTeam>,
+    pub teams: Vec<TeamNormalized>,
     /// Normalized teams or competitors for the event.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
-    pub teams_normalized: Vec<PublicOddsNormalizedTeam>,
+    pub teams_normalized: Vec<TeamNormalized>,
     /// Season and fixture metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub schedule: Option<PublicOddsSchedule>,
+    pub schedule: Option<Schedule>,
     /// Matching consensus market rows; an event response may have more than one line.
     #[serde(
         deserialize_with = "crate::values::list",
@@ -4078,113 +3972,6 @@ pub struct PublicScheduleMeta {
     pub ranking_source: Option<String>,
 }
 
-/// Event status, scores and venue/broadcast metadata available for this snapshot.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleUpcomingEventScore {
-    /// Source-normalized event status code.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status: Option<String>,
-    /// Venue name.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_name: Option<String>,
-    /// Venue city/region string.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_location: Option<String>,
-    /// Broadcast network or streaming service names.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub broadcast: Option<String>,
-    /// Human-readable event status detail.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status_detail: Option<String>,
-}
-
-/// Conference membership, when supplied.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleConference {
-    /// TheRundown conference identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-}
-
-/// Division membership, when supplied.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleDivision {
-    /// TheRundown division identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-}
-
-/// One item of `teams_normalized` in `PublicScheduleUpcomingEvent`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleNormalizedTeam {
-    /// TheRundown team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Team nickname or mascot; may be empty.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mascot: Option<String>,
-    /// Display abbreviation for the team or competitor.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub abbreviation: Option<String>,
-    /// Team poll ranking; 99 represents unranked in the public schedule.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ranking: Option<i64>,
-    /// Human-readable season record.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub record: Option<String>,
-    /// True for the designated away team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_away: Option<bool>,
-    /// True for the designated home team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_home: Option<bool>,
-    /// Conference membership, when supplied.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference: Option<PublicScheduleConference>,
-    /// Division membership, when supplied.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division: Option<PublicScheduleDivision>,
-}
-
-/// Season and fixture metadata.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleUpcomingEventSchedule {
-    /// Season year identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_year: Option<i64>,
-    /// Source season phase label.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_type: Option<String>,
-    /// Display name of the fixture.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_name: Option<String>,
-    /// Optional short headline identifying a special event or round.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_headline: Option<String>,
-    /// Week of the season, for sports scheduled by week. Omitted otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub week: Option<i64>,
-}
-
 /// One item of `upcoming` in `PublicScheduleResponse`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -4199,77 +3986,21 @@ pub struct PublicScheduleUpcomingEvent {
     /// Scheduled event start in UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_date: Option<String>,
+    /// True when the game is played at a neutral site. Omitted otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub neutral_site: Option<bool>,
     /// Event status, scores and venue/broadcast metadata available for this snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub score: Option<PublicScheduleUpcomingEventScore>,
+    pub score: Option<Score>,
     /// Normalized teams or competitors for the event.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
-    pub teams_normalized: Vec<PublicScheduleNormalizedTeam>,
+    pub teams_normalized: Vec<TeamNormalized>,
     /// Season and fixture metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub schedule: Option<PublicScheduleUpcomingEventSchedule>,
-    /// True when the game is played at a neutral site. Omitted otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub neutral_site: Option<bool>,
-}
-
-/// Event status, scores and venue/broadcast metadata available for this snapshot.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleFinalEventScore {
-    /// Source-normalized event status code.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status: Option<String>,
-    /// Human-readable event status detail.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status_detail: Option<String>,
-    /// Venue name.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_name: Option<String>,
-    /// Venue city/region string.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_location: Option<String>,
-    /// Broadcast network or streaming service names.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub broadcast: Option<String>,
-    /// Away team score.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub score_away: Option<i64>,
-    /// Home team score.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub score_home: Option<i64>,
-    /// 1 when the away team is the declared winner; 0 otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_away: Option<i64>,
-    /// 1 when the home team is the declared winner; 0 otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_home: Option<i64>,
-}
-
-/// Season and fixture metadata.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleFinalEventSchedule {
-    /// Season year identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_year: Option<i64>,
-    /// Source season phase label.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_type: Option<String>,
-    /// Display name of the fixture.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_name: Option<String>,
-    /// Week of the season, for sports scheduled by week. Omitted otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub week: Option<i64>,
-    /// Optional short headline for the fixture, such as a cup round. Omitted when there is none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_headline: Option<String>,
+    pub schedule: Option<Schedule>,
 }
 
 /// One item of `finals` in `PublicScheduleResponse`.
@@ -4286,21 +4017,21 @@ pub struct PublicScheduleFinalEvent {
     /// Scheduled event start in UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_date: Option<String>,
+    /// True when the game was played at a neutral site. Omitted otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub neutral_site: Option<bool>,
     /// Event status, scores and venue/broadcast metadata available for this snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub score: Option<PublicScheduleFinalEventScore>,
+    pub score: Option<Score>,
     /// Normalized teams or competitors for the event.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
-    pub teams_normalized: Vec<PublicScheduleNormalizedTeam>,
+    pub teams_normalized: Vec<TeamNormalized>,
     /// Season and fixture metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub schedule: Option<PublicScheduleFinalEventSchedule>,
-    /// True when the game was played at a neutral site. Omitted otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub neutral_site: Option<bool>,
+    pub schedule: Option<Schedule>,
 }
 
 /// PublicSchedule response.
@@ -4472,125 +4203,6 @@ pub struct PublicScheduleEventOpeningMarket {
     pub participants: Vec<PublicScheduleEventParticipant>,
 }
 
-/// Event status, scores and venue/broadcast metadata available for this snapshot.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleEventScore {
-    /// Source-normalized event status code.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status: Option<String>,
-    /// Human-readable event status detail.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status_detail: Option<String>,
-    /// Venue name.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_name: Option<String>,
-    /// Venue city/region string.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_location: Option<String>,
-    /// Broadcast network or streaming service names.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub broadcast: Option<String>,
-    /// Away team score.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub score_away: Option<i64>,
-    /// Home team score.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub score_home: Option<i64>,
-    /// 1 when the away team is the declared winner; 0 otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_away: Option<i64>,
-    /// 1 when the home team is the declared winner; 0 otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_home: Option<i64>,
-}
-
-/// Conference membership, when supplied.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleEventConference {
-    /// TheRundown conference identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-}
-
-/// Division membership, when supplied.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleEventDivision {
-    /// TheRundown division identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-}
-
-/// One item of `teams_normalized` in `PublicScheduleEventDetail`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleEventNormalizedTeam {
-    /// TheRundown team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Team nickname or mascot; may be empty.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mascot: Option<String>,
-    /// Display abbreviation for the team or competitor.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub abbreviation: Option<String>,
-    /// Team poll ranking; 99 represents unranked in the public schedule.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ranking: Option<i64>,
-    /// Human-readable season record.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub record: Option<String>,
-    /// True for the designated away team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_away: Option<bool>,
-    /// True for the designated home team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_home: Option<bool>,
-    /// Conference membership, when supplied.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference: Option<PublicScheduleEventConference>,
-    /// Division membership, when supplied.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division: Option<PublicScheduleEventDivision>,
-}
-
-/// Season and fixture metadata.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicScheduleEventSchedule {
-    /// Season year identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_year: Option<i64>,
-    /// Source season phase label.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_type: Option<String>,
-    /// Display name of the fixture.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_name: Option<String>,
-    /// Week of the season, for sports scheduled by week. Omitted otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub week: Option<i64>,
-    /// Optional short headline for the fixture, such as a cup round. Omitted when there is none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_headline: Option<String>,
-}
-
 /// The selected public schedule entry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -4619,21 +4231,21 @@ pub struct PublicScheduleEventDetail {
     /// Scheduled event start in UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_date: Option<String>,
+    /// True when the game is played at a neutral site. Omitted otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub neutral_site: Option<bool>,
     /// Event status, scores and venue/broadcast metadata available for this snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub score: Option<PublicScheduleEventScore>,
+    pub score: Option<Score>,
     /// Normalized teams or competitors for the event.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
-    pub teams_normalized: Vec<PublicScheduleEventNormalizedTeam>,
+    pub teams_normalized: Vec<TeamNormalized>,
     /// Season and fixture metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub schedule: Option<PublicScheduleEventSchedule>,
-    /// True when the game is played at a neutral site. Omitted otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub neutral_site: Option<bool>,
+    pub schedule: Option<Schedule>,
 }
 
 /// PublicScheduleEvent response.
@@ -4650,249 +4262,6 @@ pub struct PublicScheduleEventResponse {
     /// The selected public schedule entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event: Option<PublicScheduleEventDetail>,
-}
-
-/// Event status, scores and venue/broadcast metadata available for this snapshot.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicTournamentScore {
-    /// TheRundown event identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_id: Option<String>,
-    /// Source-normalized event status code.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status: Option<String>,
-    /// Away team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id_away: Option<i64>,
-    /// Home team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id_home: Option<i64>,
-    /// 1 when the away team is the declared winner; 0 otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_away: Option<i64>,
-    /// 1 when the home team is the declared winner; 0 otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_home: Option<i64>,
-    /// Away team score.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub score_away: Option<i64>,
-    /// Home team score.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub score_home: Option<i64>,
-    /// Away scores by period, in period order.
-    #[serde(
-        deserialize_with = "crate::values::list",
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub score_away_by_period: Vec<i64>,
-    /// Home scores by period, in period order.
-    #[serde(
-        deserialize_with = "crate::values::list",
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub score_home_by_period: Vec<i64>,
-    /// Venue name.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_name: Option<String>,
-    /// Venue city/region string.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub venue_location: Option<String>,
-    /// Source game-clock value in seconds.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub game_clock: Option<i64>,
-    /// Human-readable game clock.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub display_clock: Option<String>,
-    /// Current source game period number.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub game_period: Option<i64>,
-    /// Broadcast network or streaming service names.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub broadcast: Option<String>,
-    /// Human-readable event status detail.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_status_detail: Option<String>,
-    /// UTC timestamp when this score or game-state record was updated.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
-    /// Clock-running flag when supplied. Omitted when unavailable.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_clock_running: Option<bool>,
-    /// Home side's score for each innings. Cricket only.
-    #[serde(
-        deserialize_with = "crate::values::list",
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub cricket_score_home_by_period: Vec<CricketInningsScore>,
-    /// Away side's score for each innings. Cricket only.
-    #[serde(
-        deserialize_with = "crate::values::list",
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub cricket_score_away_by_period: Vec<CricketInningsScore>,
-    /// Runs scored by the home side. Cricket only; omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_runs_home: Option<i64>,
-    /// Runs scored by the away side. Cricket only; omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_runs_away: Option<i64>,
-    /// Wickets lost by the home side. Cricket only; omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_wickets_home: Option<i64>,
-    /// Wickets lost by the away side. Cricket only; omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_wickets_away: Option<i64>,
-    /// Overs faced by the home side, such as 8.3 for eight overs and three balls. Cricket only;
-    /// omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_overs_home: Option<f64>,
-    /// Overs faced by the away side, such as 8.3 for eight overs and three balls. Cricket only;
-    /// omitted when zero.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cricket_overs_away: Option<f64>,
-}
-
-/// One item of `teams` in `PublicTournamentEvent`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicTournamentTeam {
-    /// TheRundown team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Team nickname or mascot; may be empty.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mascot: Option<String>,
-    /// Display abbreviation for the team or competitor.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub abbreviation: Option<String>,
-    /// TheRundown conference identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_id: Option<i64>,
-    /// Human-readable season record.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub record: Option<String>,
-    /// True for the designated away team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_away: Option<bool>,
-    /// True for the designated home team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_home: Option<bool>,
-    /// TheRundown division identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division_id: Option<i64>,
-    /// Team poll ranking; 99 represents unranked in the public schedule.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ranking: Option<i64>,
-    /// Conference information for this team, when available.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference: Option<Conference>,
-    /// Division information for this team, when available.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division: Option<Division>,
-    /// Optional lowercase three-letter nationality code for an athlete represented as a team (for
-    /// example usa). Omitted when unavailable; ordinary team-sport teams are unaffected.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub country_code: Option<String>,
-}
-
-/// One item of `teams_normalized` in `PublicTournamentEvent`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicTournamentNormalizedTeam {
-    /// TheRundown team identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub team_id: Option<i64>,
-    /// Display name of the team, competition, book or market represented by this object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Team nickname or mascot; may be empty.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mascot: Option<String>,
-    /// Display abbreviation for the team or competitor.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub abbreviation: Option<String>,
-    /// TheRundown conference identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_id: Option<i64>,
-    /// Human-readable season record.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub record: Option<String>,
-    /// True for the designated away team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_away: Option<bool>,
-    /// True for the designated home team.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_home: Option<bool>,
-    /// TheRundown division identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division_id: Option<i64>,
-    /// Team poll ranking; 99 represents unranked in the public schedule.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ranking: Option<i64>,
-    /// Conference information for this team, when available.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference: Option<Conference>,
-    /// Division information for this team, when available.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub division: Option<Division>,
-    /// Optional lowercase three-letter nationality code for an athlete represented as a team (for
-    /// example usa). Omitted when unavailable; ordinary team-sport teams are unaffected.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub country_code: Option<String>,
-}
-
-/// Season and fixture metadata.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct PublicTournamentSchedule {
-    /// Whether the fixture is a conference matchup.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_competition: Option<bool>,
-    /// Source season phase label.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_type: Option<String>,
-    /// Season year identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub season_year: Option<i64>,
-    /// Display name of the fixture.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_name: Option<String>,
-    /// Reported attendance as a source-formatted string.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub attendance: Option<String>,
-    /// Display name of the conference associated with the event.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conference_name: Option<String>,
-    /// Display name of the league or competition.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub league_name: Option<String>,
-    /// Short event headline, when available.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_headline: Option<String>,
-    /// Game number for a true MLB doubleheader. Omitted for ordinary and standalone makeup games.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub game_number: Option<i64>,
-    /// Structured MLB doubleheader or makeup classification. Omitted for ordinary games. Known
-    /// values: `doubleheader`, `makeup`, `doubleheader_makeup`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub game_type: Option<String>,
-    /// Numeric week identifier within the season, when applicable.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub week: Option<i64>,
-    /// Display name of the week or round.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub week_name: Option<String>,
-    /// Additional week or round detail, when available.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub week_detail: Option<String>,
 }
 
 /// One item of `events` in `PublicTournamentResponse`.
@@ -4914,22 +4283,22 @@ pub struct PublicTournamentEvent {
     pub event_date: Option<String>,
     /// Event status, scores and venue/broadcast metadata available for this snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub score: Option<PublicTournamentScore>,
-    /// Legacy team representation; use teams_normalized for new integrations.
+    pub score: Option<Score>,
+    /// Teams or individual competitors associated with the event.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
-    pub teams: Vec<PublicTournamentTeam>,
+    pub teams: Vec<TeamNormalized>,
     /// Normalized teams or competitors for the event.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
-    pub teams_normalized: Vec<PublicTournamentNormalizedTeam>,
+    pub teams_normalized: Vec<TeamNormalized>,
     /// Season and fixture metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub schedule: Option<PublicTournamentSchedule>,
+    pub schedule: Option<Schedule>,
     /// Always empty on this keyless tournament route; no odds or market data are exposed.
     #[serde(
         deserialize_with = "crate::values::list",
