@@ -21,11 +21,11 @@ Add the crate to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-therundown = { git = "https://github.com/TheRundown/therundown-rust", tag = "v1.0.0" }
+therundown = "1.0.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-The crate name is `therundown`. It is installed from GitHub until it is published to crates.io.
+Or run `cargo add therundown` to add the [crate from crates.io](https://crates.io/crates/therundown).
 
 ## Quickstart
 
