@@ -20,25 +20,10 @@ impl Query {
         }
     }
 
-    pub(crate) fn int(&mut self, name: &str, value: Option<i64>) {
+    /// Numeric parameters and booleans sent as `true` or `false`.
+    pub(crate) fn scalar(&mut self, name: &str, value: Option<impl ToString>) {
         if let Some(value) = value {
             self.add(name, value.to_string());
-        }
-    }
-
-    /// Adds a number parameter. No operation has one today. The generated code calls this as
-    /// soon as the API adds one.
-    #[allow(dead_code)]
-    pub(crate) fn float(&mut self, name: &str, value: Option<f64>) {
-        if let Some(value) = value {
-            self.add(name, value.to_string());
-        }
-    }
-
-    /// Adds a parameter sent as `true` or `false`.
-    pub(crate) fn boolean(&mut self, name: &str, value: Option<bool>) {
-        if let Some(value) = value {
-            self.add(name, if value { "true" } else { "false" });
         }
     }
 
@@ -74,11 +59,6 @@ impl Query {
                 values.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(","),
             );
         }
-    }
-
-    /// Adds a list of named values as one comma-separated value.
-    pub(crate) fn csv<T: AsRef<str>>(&mut self, name: &str, values: &[T]) {
-        self.strs(name, values);
     }
 
     /// Adds a list as a repeated parameter: `include=teams&include=all_periods`.
@@ -136,14 +116,13 @@ mod tests {
         q.text("a", Some("x y"));
         q.text("empty", Some(""));
         q.text("none", None);
-        q.int("i", Some(-25));
-        q.int("i_none", None);
-        q.float("f", Some(2.5));
-        q.float("whole", Some(25.0));
-        q.float("small", Some(0.000001));
-        q.boolean("t", Some(true));
-        q.boolean("f2", Some(false));
-        q.boolean("b_none", None);
+        q.scalar("i", Some(-25));
+        q.scalar("i_none", None::<i64>);
+        q.scalar("f", Some(2.5));
+        q.scalar("whole", Some(25.0));
+        q.scalar("small", Some(0.000001));
+        q.scalar("t", Some(true));
+        q.scalar("f2", Some(false));
         q.flag01("one", Some(true));
         q.flag01("zero", Some(false));
         q.flag01("flag_none", None);
@@ -165,12 +144,11 @@ mod tests {
             &["STATUS_FINAL".to_string(), "STATUS_IN_PROGRESS".to_string()],
         );
         q.strs::<String>("no_status", &[]);
-        q.csv("names", &["a", "b"]);
         q.repeat("include", &["teams", "all_periods"]);
         q.extend(&[("extra".to_string(), "1&2".to_string())]);
         assert_eq!(
             q.encode(),
-            "ids=19%2C23&status=STATUS_FINAL%2CSTATUS_IN_PROGRESS&names=a%2Cb&include=teams&include=all_periods&extra=1%262"
+            "ids=19%2C23&status=STATUS_FINAL%2CSTATUS_IN_PROGRESS&include=teams&include=all_periods&extra=1%262"
         );
         assert_eq!(Query::default().encode(), "");
     }

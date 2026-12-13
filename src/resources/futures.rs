@@ -206,15 +206,15 @@ impl FuturesListRequest {
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.text("from", self.from.as_deref());
         query.text("to", self.to.as_deref());
-        query.int("offset", self.offset);
-        query.int("limit", self.limit);
+        query.scalar("offset", self.offset);
+        query.scalar("limit", self.limit);
         query.text("cursor", self.cursor.as_deref());
-        query.boolean("include_settled", self.include_settled);
+        query.scalar("include_settled", self.include_settled);
         query.ints("market_ids", &self.market_ids);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("line_scope", self.line_scope.map(|value| value.as_str()));
-        query.boolean("include_live", self.include_live);
-        query.boolean("hide_closed", self.hide_closed);
+        query.scalar("include_live", self.include_live);
+        query.scalar("hide_closed", self.hide_closed);
         Ok(Operation {
             method: "GET",
             path: format!("/api/v2/sports/{}/futures", self.sport_id),
@@ -322,8 +322,8 @@ impl FuturesGetRequest {
         query.ints("market_ids", &self.market_ids);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("line_scope", self.line_scope.map(|value| value.as_str()));
-        query.boolean("include_live", self.include_live);
-        query.boolean("hide_closed", self.hide_closed);
+        query.scalar("include_live", self.include_live);
+        query.scalar("hide_closed", self.hide_closed);
         Ok(Operation {
             method: "GET",
             path: format!(

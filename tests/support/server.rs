@@ -7,6 +7,17 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
+pub const SPORTS_BODY: &str = r#"{"sports":[{"sport_id":4,"sport_name":"NBA"}]}"#;
+pub const KEY_HEADER: &str = "x-therundown-key";
+
+pub async fn sports_server() -> TestServer {
+    TestServer::always(Reply::json(200, SPORTS_BODY)).await
+}
+
+pub async fn empty_server() -> TestServer {
+    TestServer::always(Reply::json(200, "{}")).await
+}
+
 /// One request as the server saw it.
 #[derive(Debug, Clone, Default)]
 pub struct Seen {
@@ -26,6 +37,22 @@ impl Seen {
             .iter()
             .find(|(n, _)| n == &name.to_ascii_lowercase())
             .map(|(_, v)| v.as_str())
+    }
+
+    pub fn header_values(&self, name: &str) -> Vec<&str> {
+        self.headers
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+            .collect()
+    }
+
+    pub fn query_values(&self, name: &str) -> Vec<String> {
+        self.query()
+            .into_iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, v)| v)
+            .collect()
     }
 
     /// The query as decoded name and value pairs, in the order sent.

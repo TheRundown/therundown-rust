@@ -205,7 +205,7 @@ impl TeamsStatsRequest {
     fn operation(&self) -> Result<Operation> {
         let mut query = Query::default();
         query.ints("stats_ids", &self.stats_ids);
-        query.int("year", self.year);
+        query.scalar("year", self.year);
         query.text("season_type", self.season_type.as_deref());
         query.ints("stat_ids", &self.stat_ids);
         Ok(Operation {
@@ -279,7 +279,7 @@ impl TeamsPlayerStatsRequest {
         let mut query = Query::default();
         query.ints("stats_ids", &self.stats_ids);
         query.ints("player_ids", &self.player_ids);
-        query.int("year", self.year);
+        query.scalar("year", self.year);
         query.text("season_type", self.season_type.as_deref());
         query.ints("stat_ids", &self.stat_ids);
         Ok(Operation {

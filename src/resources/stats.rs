@@ -123,8 +123,8 @@ impl StatsListRequest {
 
     fn operation(&self) -> Result<Operation> {
         let mut query = Query::default();
-        query.int("id", self.id);
-        query.int("sport_id", self.sport_id);
+        query.scalar("id", self.id);
+        query.scalar("sport_id", self.sport_id);
         Ok(Operation {
             method: "GET",
             path: "/api/v2/stats".to_string(),
@@ -207,7 +207,7 @@ impl StatsForEventRequest {
         require_segment("event_id", &self.event_id)?;
         let mut query = Query::default();
         query.ints("stats_ids", &self.stats_ids);
-        query.int("team_id", self.team_id);
+        query.scalar("team_id", self.team_id);
         query.ints("stat_ids", &self.stat_ids);
         Ok(Operation {
             method: "GET",

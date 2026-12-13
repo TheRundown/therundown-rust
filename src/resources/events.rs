@@ -442,7 +442,7 @@ impl EventsListRequest {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         query.ints("market_ids", &self.market_ids);
         query.ints("participant_ids", &self.participant_ids);
         query.text(
@@ -450,13 +450,13 @@ impl EventsListRequest {
             self.participant_type.map(|value| value.as_str()),
         );
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("main_line", self.main_line);
-        query.boolean("hide_closed", self.hide_closed);
-        query.boolean("hide_no_markets", self.hide_no_markets);
+        query.scalar("main_line", self.main_line);
+        query.scalar("hide_closed", self.hide_closed);
+        query.scalar("hide_no_markets", self.hide_no_markets);
         query.strs("event_status", &self.event_status);
         query.strs("exclude_status", &self.exclude_status);
         query.text("line_scope", self.line_scope.map(|value| value.as_str()));
-        query.boolean("include_live", self.include_live);
+        query.scalar("include_live", self.include_live);
         query.repeat("include", &self.include);
         Ok(Operation {
             method: "GET",
@@ -625,7 +625,7 @@ impl EventsListByDateRequest {
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.ints("sport_ids", &self.sport_ids);
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         query.ints("market_ids", &self.market_ids);
         query.ints("participant_ids", &self.participant_ids);
         query.text(
@@ -633,13 +633,13 @@ impl EventsListByDateRequest {
             self.participant_type.map(|value| value.as_str()),
         );
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("main_line", self.main_line);
-        query.boolean("hide_closed", self.hide_closed);
-        query.boolean("hide_no_markets", self.hide_no_markets);
+        query.scalar("main_line", self.main_line);
+        query.scalar("hide_closed", self.hide_closed);
+        query.scalar("hide_no_markets", self.hide_no_markets);
         query.strs("event_status", &self.event_status);
         query.strs("exclude_status", &self.exclude_status);
         query.text("line_scope", self.line_scope.map(|value| value.as_str()));
-        query.boolean("include_live", self.include_live);
+        query.scalar("include_live", self.include_live);
         query.repeat("include", &self.include);
         Ok(Operation {
             method: "GET",
@@ -759,10 +759,10 @@ impl EventsGetRequest {
             self.participant_type.map(|value| value.as_str()),
         );
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("main_line", self.main_line);
-        query.boolean("hide_closed", self.hide_closed);
+        query.scalar("main_line", self.main_line);
+        query.scalar("hide_closed", self.hide_closed);
         query.text("line_scope", self.line_scope.map(|value| value.as_str()));
-        query.boolean("include_live", self.include_live);
+        query.scalar("include_live", self.include_live);
         Ok(Operation {
             method: "GET",
             path: format!("/api/v2/events/{}", path_segment(&self.event_id)),
@@ -868,13 +868,13 @@ impl EventsOpenersRequest {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         query.ints("market_ids", &self.market_ids);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("main_line", self.main_line);
+        query.scalar("main_line", self.main_line);
         query.strs("event_status", &self.event_status);
         query.strs("exclude_status", &self.exclude_status);
-        query.boolean("hide_closed", self.hide_closed);
+        query.scalar("hide_closed", self.hide_closed);
         Ok(Operation {
             method: "GET",
             path: format!(
@@ -984,13 +984,13 @@ impl EventsClosingRequest {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         query.ints("market_ids", &self.market_ids);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("main_line", self.main_line);
+        query.scalar("main_line", self.main_line);
         query.strs("event_status", &self.event_status);
         query.strs("exclude_status", &self.exclude_status);
-        query.boolean("hide_closed", self.hide_closed);
+        query.scalar("hide_closed", self.hide_closed);
         Ok(Operation {
             method: "GET",
             path: format!(
@@ -1076,8 +1076,8 @@ impl EventsOpenersForEventRequest {
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.ints("market_ids", &self.market_ids);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("main_line", self.main_line);
-        query.boolean("hide_closed", self.hide_closed);
+        query.scalar("main_line", self.main_line);
+        query.scalar("hide_closed", self.hide_closed);
         Ok(Operation {
             method: "GET",
             path: format!("/api/v2/events/{}/openers", path_segment(&self.event_id)),
@@ -1159,8 +1159,8 @@ impl EventsClosingForEventRequest {
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.ints("market_ids", &self.market_ids);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("main_line", self.main_line);
-        query.boolean("hide_closed", self.hide_closed);
+        query.scalar("main_line", self.main_line);
+        query.scalar("hide_closed", self.hide_closed);
         Ok(Operation {
             method: "GET",
             path: format!("/api/v2/events/{}/closing", path_segment(&self.event_id)),
@@ -1282,9 +1282,9 @@ impl EventsPlaysRequest {
     fn operation(&self) -> Result<Operation> {
         require_segment("event_id", &self.event_id)?;
         let mut query = Query::default();
-        query.int("limit", self.limit);
-        query.int("before_sequence", self.before_sequence);
-        query.int("after_sequence", self.after_sequence);
+        query.scalar("limit", self.limit);
+        query.scalar("before_sequence", self.before_sequence);
+        query.scalar("after_sequence", self.after_sequence);
         Ok(Operation {
             method: "GET",
             path: format!("/api/v2/events/{}/plays", path_segment(&self.event_id)),
@@ -1342,7 +1342,7 @@ impl EventsDeltaRequest {
         require_text("last_id", &self.last_id)?;
         let mut query = Query::default();
         query.text("last_id", Some(self.last_id.as_str()));
-        query.int("sport_id", self.sport_id);
+        query.scalar("sport_id", self.sport_id);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text(
             "affiliate_visibility_token",

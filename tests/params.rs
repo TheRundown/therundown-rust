@@ -5,18 +5,13 @@ mod support;
 
 use serde_json::json;
 use support::client;
-use support::server::{Reply, Seen, TestServer};
+use support::server::{empty_server, Seen, TestServer};
 use therundown::models::{FuturesMeta, MarketLinePriceResponse};
 use therundown::{AffiliateInclude, Error, EventInclude, IntOrString, NumberOrString, OddsFormat};
 
 // ---------------------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------------------
-
-/// A server that answers every request with an empty object, the shortest valid answer.
-async fn empty_server() -> TestServer {
-    TestServer::always(Reply::json(200, "{}")).await
-}
 
 /// The one request the server saw.
 fn only(server: &TestServer) -> Seen {
@@ -29,23 +24,10 @@ fn only(server: &TestServer) -> Seen {
     seen.remove(0)
 }
 
-/// Decoded query pairs, in the order sent, as owned text.
-fn pairs(seen: &Seen) -> Vec<(String, String)> {
-    seen.query()
-}
-
 fn want(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs
         .iter()
         .map(|(n, v)| (n.to_string(), v.to_string()))
-        .collect()
-}
-
-fn values(seen: &Seen, name: &str) -> Vec<String> {
-    seen.query()
-        .into_iter()
-        .filter(|(n, _)| n == name)
-        .map(|(_, v)| v)
         .collect()
 }
 
@@ -110,7 +92,7 @@ async fn query_parameters_keep_the_order_the_method_sends_them_in() {
         .expect("the call works");
     let seen = only(&server);
     assert_eq!(
-        pairs(&seen),
+        seen.query(),
         want(&[
             ("odds_format", "decimal"),
             ("offset", "300"),
@@ -148,7 +130,7 @@ async fn query_lists_are_joined_with_commas_and_the_comma_arrives_decoded() {
         ("exclude_status", "STATUS_CANCELED"),
     ] {
         assert_eq!(
-            values(&seen, name),
+            seen.query_values(name),
             strings(&[expected]),
             "{name} must be one value"
         );
@@ -190,7 +172,7 @@ async fn query_a_named_value_list_is_repeated_not_joined() {
         .expect("the call works");
     let seen = only(&server);
     assert_eq!(
-        pairs(&seen),
+        seen.query(),
         want(&[("include", "teams"), ("include", "all_periods")])
     );
     assert!(
@@ -212,7 +194,7 @@ async fn query_list_by_date_repeats_include_too() {
         .await
         .expect("the call works");
     assert_eq!(
-        values(&only(&server), "include"),
+        only(&server).query_values("include"),
         strings(&["all_periods", "teams"])
     );
 }
@@ -228,7 +210,10 @@ async fn query_a_named_value_list_that_is_comma_joined() {
         .send()
         .await
         .expect("the call works");
-    assert_eq!(values(&only(&server), "include"), strings(&["sports,regions"]));
+    assert_eq!(
+        only(&server).query_values("include"),
+        strings(&["sports,regions"])
+    );
 }
 
 // Go: TestQueryOrderAndLists (a nil params pointer sends no query)
@@ -262,7 +247,7 @@ async fn query_booleans_are_true_or_false_and_an_explicit_false_is_sent() {
         .await
         .expect("the call works");
     assert_eq!(
-        pairs(&only(&server)),
+        only(&server).query(),
         want(&[
             ("main_line", "true"),
             ("hide_closed", "false"),
@@ -298,7 +283,7 @@ async fn query_flag01_sends_1_and_0() {
         .await
         .expect("the call works");
     assert_eq!(
-        pairs(&only(&server)),
+        only(&server).query(),
         want(&[("hide_closed_markets", "1"), ("include_counts", "0")])
     );
 }
@@ -328,7 +313,7 @@ async fn query_a_true_only_flag_is_sent_when_true_and_left_out_when_false() {
         .await
         .expect("the call works");
     assert_eq!(
-        pairs(&only(&server)),
+        only(&server).query(),
         want(&[("sport_ids", "4,2"), ("exclude_canceled", "true")]),
         "true"
     );
@@ -355,7 +340,7 @@ async fn query_an_explicit_zero_is_sent_and_an_unset_integer_is_not() {
         .send()
         .await
         .expect("the call works");
-    assert_eq!(values(&only(&server), "offset"), strings(&["0"]));
+    assert_eq!(only(&server).query_values("offset"), strings(&["0"]));
 
     let server = empty_server().await;
     client(&server.url)
@@ -364,7 +349,7 @@ async fn query_an_explicit_zero_is_sent_and_an_unset_integer_is_not() {
         .send()
         .await
         .expect("the call works");
-    assert!(values(&only(&server), "offset").is_empty());
+    assert!(only(&server).query_values("offset").is_empty());
 }
 
 // Go: TestQueryScalars (negative and large integers)
@@ -380,8 +365,8 @@ async fn query_negative_and_large_integers() {
         .await
         .expect("the call works");
     let seen = only(&server);
-    assert_eq!(values(&seen, "offset"), strings(&["-300"]));
-    assert_eq!(values(&seen, "market_ids"), strings(&["9007199254740993,-1"]));
+    assert_eq!(seen.query_values("offset"), strings(&["-300"]));
+    assert_eq!(seen.query_values("market_ids"), strings(&["9007199254740993,-1"]));
 }
 
 // Go: TestQueryScalars (an empty string is not sent)
@@ -437,7 +422,7 @@ async fn query_times_are_sent_as_the_text_given() {
             .await
             .expect("the call works");
         let seen = only(&server);
-        assert_eq!(pairs(&seen), want(&[("from", from), ("to", to)]));
+        assert_eq!(seen.query(), want(&[("from", from), ("to", to)]));
         // A plus sign and a colon are escaped on the wire.
         assert!(
             !seen.raw_query.contains('+') && !seen.raw_query.contains(':'),
@@ -494,17 +479,17 @@ async fn query_special_characters_survive_and_never_split_the_query() {
             .expect("the call works");
         let seen = only(&server);
         assert_eq!(
-            values(&seen, "event_id"),
+            seen.query_values("event_id"),
             vec![value.to_string()],
             "event_id for {value:?}"
         );
         assert_eq!(
-            values(&seen, "cursor"),
+            seen.query_values("cursor"),
             vec![value.to_string()],
             "cursor for {value:?}"
         );
         assert_eq!(
-            pairs(&seen).len(),
+            seen.query().len(),
             2,
             "a special character split the query for {value:?}: {:?}",
             seen.raw_query
@@ -531,7 +516,7 @@ async fn query_per_call_names_and_values_are_escaped_too() {
         .await
         .expect("the call works");
     let seen = only(&server);
-    assert_eq!(pairs(&seen), want(&[("a b&c", "x=y&z"), ("plain", "")]));
+    assert_eq!(seen.query(), want(&[("a b&c", "x=y&z"), ("plain", "")]));
     assert_eq!(seen.raw_query, "a%20b%26c=x%3Dy%26z&plain=");
 }
 
@@ -547,7 +532,7 @@ async fn query_a_repeated_per_call_name_is_sent_twice() {
         .send()
         .await
         .expect("the call works");
-    assert_eq!(values(&only(&server), "x"), strings(&["1", "2"]));
+    assert_eq!(only(&server).query_values("x"), strings(&["1", "2"]));
 }
 
 // ---------------------------------------------------------------------------------------

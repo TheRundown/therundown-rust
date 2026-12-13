@@ -205,7 +205,7 @@ impl SportsDatesRequest {
 
     fn operation(&self) -> Result<Operation> {
         let mut query = Query::default();
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         query.text("format", self.format.map(|value| value.as_str()));
         query.flag_true("exclude_canceled", self.exclude_canceled);
         Ok(Operation {
@@ -267,7 +267,7 @@ impl SportsDatesForSportsRequest {
         require_items("sport_ids", &self.sport_ids)?;
         let mut query = Query::default();
         query.ints("sport_ids", &self.sport_ids);
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         query.text("format", self.format.map(|value| value.as_str()));
         query.flag_true("exclude_canceled", self.exclude_canceled);
         Ok(Operation {

@@ -369,7 +369,7 @@ impl MarketsStreamRequest {
         query.ints("market_ids", &self.market_ids);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.flag_true("main_line", self.main_line);
-        query.boolean("include_live", self.include_live);
+        query.scalar("include_live", self.include_live);
         query.flag_true("exclude_liquidity_only", self.exclude_liquidity_only);
         query.ints(
             "exclude_alternates_affiliate_ids",
