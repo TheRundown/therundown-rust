@@ -196,6 +196,14 @@ mod tests {
         let (p, asked) = over("a", vec![("a", vec![2], "b"), ("b", vec![3], "a")]);
         assert_eq!(collect(p).await, (vec![2, 3], None));
         assert_eq!(*asked.lock().unwrap(), ["a", "b"]);
+
+        // So does every cursor used since, not only the last one.
+        let (p, asked) = over(
+            "",
+            vec![("", vec![1], "a"), ("a", vec![2], "b"), ("b", vec![3], "a")],
+        );
+        assert_eq!(collect(p).await, (vec![1, 2, 3], None));
+        assert_eq!(*asked.lock().unwrap(), ["", "a", "b"]);
     }
 
     #[tokio::test]
