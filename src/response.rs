@@ -248,6 +248,14 @@ mod tests {
         assert_eq!(parse_retry_after("soon", at(0)), None);
         assert_eq!(parse_retry_after("1e3", at(0)), None);
         assert_eq!(parse_retry_after("99999999999", at(0)), None);
+        assert_eq!(parse_retry_after("0.25", at(0)), Some(Duration::from_millis(250)));
+        assert_eq!(
+            parse_retry_after("1000000000", at(0)),
+            Some(Duration::from_secs(1_000_000_000))
+        );
+        for value in ["   ", "1000000001", "-0.5", "5.", ".5", "+5", "5 6", "2026-12-06"] {
+            assert_eq!(parse_retry_after(value, at(0)), None, "{value:?}");
+        }
     }
 
     #[test]
@@ -265,7 +273,11 @@ mod tests {
                 "{date}"
             );
         }
-        // A date in the past is a wait of zero.
+        // A date now or in the past is a wait of zero.
+        assert_eq!(
+            parse_retry_after("Sun, 06 Nov 1994 08:49:37 GMT", at(784_111_777)),
+            Some(Duration::ZERO)
+        );
         assert_eq!(
             parse_retry_after("Sun, 06 Nov 1994 08:49:37 GMT", at(784_111_777 + 5)),
             Some(Duration::ZERO)

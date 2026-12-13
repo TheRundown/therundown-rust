@@ -9,7 +9,7 @@
 mod support;
 
 use std::error::Error as StdError;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use support::server::{dead_url, Reply, TestServer};
 use therundown::{ApiError, Error, OddsFormat, RateLimitType, ResponseMeta};
@@ -241,41 +241,6 @@ async fn the_message_comes_from_the_body_or_the_status() {
     }
 }
 
-// Go: TestAPIErrorRequestID
-#[tokio::test]
-async fn the_request_id_comes_from_x_request_id_or_cf_ray() {
-    type Case<'a> = (&'a str, Vec<(&'a str, &'a str)>, Option<&'a str>);
-    let cases: [Case<'_>; 5] = [
-        ("X-Request-Id", vec![("X-Request-Id", "req-1")], Some("req-1")),
-        (
-            "CF-Ray when there is no X-Request-Id",
-            vec![("CF-Ray", "ray-1")],
-            Some("ray-1"),
-        ),
-        (
-            "X-Request-Id wins over CF-Ray",
-            vec![("CF-Ray", "ray-1"), ("X-Request-Id", "req-1")],
-            Some("req-1"),
-        ),
-        ("neither header", vec![], None),
-        (
-            "an empty X-Request-Id falls to CF-Ray",
-            vec![("X-Request-Id", ""), ("CF-Ray", "ray-2")],
-            Some("ray-2"),
-        ),
-    ];
-    for (name, headers, want) in cases {
-        let mut reply = failure(500, "{}");
-        for (header, value) in headers {
-            reply = reply.header(header, value);
-        }
-        let err = error_for(reply).await;
-        assert_eq!(api(&err).request_id.as_deref(), want, "{name}");
-        assert_eq!(api(&err).response.request_id(), want, "{name}");
-        assert_eq!(err.request_id(), want, "{name}");
-    }
-}
-
 // Go: TestNonJSONErrorBodyIsKept
 #[tokio::test]
 async fn a_non_json_error_body_is_kept() {
@@ -484,13 +449,6 @@ async fn a_429_reports_retry_after_limit_and_used() {
     assert_eq!(inner.retry_after, Some(Duration::from_secs(2)));
     assert_eq!(inner.limit, Some(10));
     assert_eq!(inner.used, Some(11));
-}
-
-// Go: TestRateLimitClassification (a fractional Retry-After)
-#[tokio::test]
-async fn a_429_with_a_fractional_retry_after() {
-    let err = error_for(failure(429, "{}").header("Retry-After", "1.5")).await;
-    assert_eq!(api(&err).retry_after, Some(Duration::from_millis(1500)));
 }
 
 // Go: TestRateLimitClassification (no Retry-After gives 0 and limit figures stay 0)
@@ -874,242 +832,8 @@ async fn the_request_id_prefers_x_request_id() {
 }
 
 // ---------------------------------------------------------------------------------------
-// Go: TestParseRetryAfter and TestResponseRetryAfter, through `ResponseMeta::retry_after`
+// Go: TestResponseFromACall
 // ---------------------------------------------------------------------------------------
-
-/// The days since 1970-01-01 as year, month (1 to 12) and day.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z.rem_euclid(146_097);
-    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let mp = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month, day)
-}
-
-struct Parts {
-    weekday: usize,
-    year: i64,
-    month: usize,
-    day: i64,
-    time: String,
-}
-
-fn parts(at: SystemTime) -> Parts {
-    let seconds = at.duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
-    let days = seconds.div_euclid(86_400);
-    let rest = seconds.rem_euclid(86_400);
-    let (year, month, day) = civil_from_days(days);
-    Parts {
-        // 1970-01-01 was a Thursday, and 0 is Sunday.
-        weekday: (days + 4).rem_euclid(7) as usize,
-        year,
-        month: month as usize - 1,
-        day,
-        time: format!("{:02}:{:02}:{:02}", rest / 3600, rest % 3600 / 60, rest % 60),
-    }
-}
-
-const DAYS: [&str; 7] = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-];
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-/// `Sun, 06 Nov 1994 08:49:37 GMT`
-fn imf_date(at: SystemTime) -> String {
-    let p = parts(at);
-    format!(
-        "{}, {:02} {} {} {} GMT",
-        &DAYS[p.weekday][..3],
-        p.day,
-        MONTHS[p.month],
-        p.year,
-        p.time
-    )
-}
-
-/// `Sunday, 06-Nov-94 08:49:37 GMT`
-fn rfc850_date(at: SystemTime) -> String {
-    let p = parts(at);
-    format!(
-        "{}, {:02}-{}-{:02} {} GMT",
-        DAYS[p.weekday],
-        p.day,
-        MONTHS[p.month],
-        p.year % 100,
-        p.time
-    )
-}
-
-/// `Sun Nov  6 08:49:37 1994`
-fn ansi_c_date(at: SystemTime) -> String {
-    let p = parts(at);
-    format!(
-        "{} {} {:2} {} {}",
-        &DAYS[p.weekday][..3],
-        MONTHS[p.month],
-        p.day,
-        p.time,
-        p.year
-    )
-}
-
-#[derive(Clone, Copy, Debug)]
-enum Want {
-    /// Exactly this wait.
-    Exactly(Duration),
-    /// A wait between these two bounds in seconds, for a date measured against the real clock.
-    Between(u64, u64),
-    /// No usable wait.
-    Nothing,
-}
-
-// Go: TestParseRetryAfter
-//
-// The Go table tests an internal function with a fixed clock. This version sends each value in
-// a real `Retry-After` header and reads `ResponseMeta::retry_after`. A date is measured
-// against the real clock, so its rows are checked against a range.
-#[tokio::test]
-async fn retry_after_is_read_as_seconds_or_as_an_http_date() {
-    let now = SystemTime::now();
-    let future_90 = now + Duration::from_secs(90);
-    let two_minutes = now + Duration::from_secs(120);
-    let thirty = now + Duration::from_secs(30);
-    let past = now - Duration::from_secs(3600);
-    let secs = Duration::from_secs;
-    let cases: Vec<(&str, String, Want)> = vec![
-        ("whole seconds", "5".into(), Want::Exactly(secs(5))),
-        ("zero seconds", "0".into(), Want::Exactly(Duration::ZERO)),
-        (
-            "fractional seconds",
-            "1.5".into(),
-            Want::Exactly(Duration::from_millis(1500)),
-        ),
-        (
-            "a small fraction",
-            "0.25".into(),
-            Want::Exactly(Duration::from_millis(250)),
-        ),
-        ("surrounding space", "  7 ".into(), Want::Exactly(secs(7))),
-        (
-            "the largest accepted number",
-            "1000000000".into(),
-            Want::Exactly(secs(1_000_000_000)),
-        ),
-        ("a number above the limit", "1000000001".into(), Want::Nothing),
-        (
-            "an HTTP date in the future",
-            imf_date(future_90),
-            Want::Between(86, 91),
-        ),
-        ("an HTTP date now", imf_date(now), Want::Exactly(Duration::ZERO)),
-        (
-            "an HTTP date in the past",
-            imf_date(past),
-            Want::Exactly(Duration::ZERO),
-        ),
-        (
-            "an RFC 850 date",
-            rfc850_date(two_minutes),
-            Want::Between(116, 121),
-        ),
-        ("an ANSI C date", ansi_c_date(thirty), Want::Between(26, 31)),
-        ("garbage", "soon".into(), Want::Nothing),
-        ("empty", "".into(), Want::Nothing),
-        ("blank", "   ".into(), Want::Nothing),
-        ("a negative number", "-5".into(), Want::Nothing),
-        ("a negative fraction", "-0.5".into(), Want::Nothing),
-        ("an exponent", "1e3".into(), Want::Nothing),
-        ("a trailing dot", "5.".into(), Want::Nothing),
-        ("a leading dot", ".5".into(), Want::Nothing),
-        ("a plus sign", "+5".into(), Want::Nothing),
-        ("two numbers", "5 6".into(), Want::Nothing),
-        ("an ISO date", "2026-12-06".into(), Want::Nothing),
-    ];
-    let values: Vec<String> = cases.iter().map(|(_, value, _)| value.clone()).collect();
-    let server =
-        cased(move |case| Reply::json(200, SPORTS).header("Retry-After", values[case].clone())).await;
-    for (index, (name, value, want)) in cases.iter().enumerate() {
-        let meta = meta_for_case(&server, index).await;
-        let got = meta.retry_after();
-        match want {
-            Want::Exactly(expected) => assert_eq!(got, Some(*expected), "{name}: Retry-After {value:?}"),
-            Want::Between(low, high) => {
-                let got = got.unwrap_or_else(|| panic!("{name}: Retry-After {value:?} gave no wait"));
-                assert!(
-                    got >= secs(*low) && got <= secs(*high),
-                    "{name}: Retry-After {value:?} gave {got:?}, want {low} to {high} s"
-                );
-            }
-            Want::Nothing => assert_eq!(got, None, "{name}: Retry-After {value:?}"),
-        }
-    }
-}
-
-// Go: TestResponseRetryAfter
-#[tokio::test]
-async fn retry_after_on_a_response() {
-    let now = SystemTime::now();
-    let future = imf_date(now + Duration::from_secs(30));
-    let past = imf_date(now - Duration::from_secs(60));
-    let server = cased(move |case| match case {
-        0 => Reply::json(200, SPORTS).header("Retry-After", "3"),
-        1 => Reply::json(200, SPORTS),
-        2 => Reply::json(200, SPORTS).header("Retry-After", "nonsense"),
-        3 => Reply::json(200, SPORTS).header("Retry-After", future.clone()),
-        _ => Reply::json(200, SPORTS).header("Retry-After", past.clone()),
-    })
-    .await;
-    assert_eq!(
-        meta_for_case(&server, 0).await.retry_after(),
-        Some(Duration::from_secs(3))
-    );
-    assert_eq!(
-        meta_for_case(&server, 1).await.retry_after(),
-        None,
-        "absent header"
-    );
-    assert_eq!(
-        meta_for_case(&server, 2).await.retry_after(),
-        None,
-        "garbage header"
-    );
-    // An HTTP date is measured from the present: about 30 s.
-    let wait = meta_for_case(&server, 3)
-        .await
-        .retry_after()
-        .expect("a wait for a date in the future");
-    assert!(
-        wait >= Duration::from_secs(27) && wait <= Duration::from_secs(31),
-        "{wait:?}, want about 30 s"
-    );
-    // A date in the past is a wait of 0, which is still a value.
-    assert_eq!(
-        meta_for_case(&server, 4).await.retry_after(),
-        Some(Duration::ZERO)
-    );
-}
-
-// Go: TestResponseRetryAfter (the error of a 429 carries the same value as the response)
-#[tokio::test]
-async fn retry_after_is_the_same_on_the_error_and_its_response() {
-    let err = error_for(failure(429, "{}").header("Retry-After", "2")).await;
-    let inner = api(&err);
-    assert_eq!(inner.retry_after, Some(Duration::from_secs(2)));
-    assert_eq!(inner.response.retry_after(), Some(Duration::from_secs(2)));
-}
 
 // Go: TestResponseFromACall
 #[tokio::test]
