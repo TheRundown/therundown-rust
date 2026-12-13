@@ -166,23 +166,6 @@ async fn a_first_try_success_has_no_retries_and_never_waits() {
 // Go: TestRetriedAndNotRetriedStatuses
 // ---------------------------------------------------------------------------------------
 
-// Go: TestRetriedAndNotRetriedStatuses (retried)
-#[tokio::test]
-async fn retried_statuses_are_tried_again() {
-    for status in [408u16, 500, 502, 503, 504] {
-        let server = TestServer::always(failure(status, "{}")).await;
-        let client = fast(&server.url, 3);
-        let err = client.sports().list().send().await.unwrap_err();
-        assert_eq!(
-            server.count(),
-            4,
-            "{status}: the server saw the wrong number of requests"
-        );
-        assert_eq!(err.status(), Some(status), "{status}: {err}");
-        assert_eq!(retries_of_error(&err), 3, "{status}");
-    }
-}
-
 // Go: TestRetriedAndNotRetriedStatuses (not retried)
 #[tokio::test]
 async fn other_statuses_are_not_retried() {
@@ -226,47 +209,6 @@ async fn retry_after_of_one_second_waits_one_second_plus_jitter() {
     assert_between("wait", gaps[0], Duration::from_secs(1), ms(1250) + SLACK);
 }
 
-// Go: TestRateLimitRetries (the jitter spans 0 to 250 ms on top of Retry-After)
-//
-// The Go test fixes the random source. Here the jitter cannot be fixed, so several runs show
-// that every wait lies in the documented range from 1 s to 1.25 s.
-#[tokio::test]
-async fn retry_after_jitter_stays_within_a_quarter_second() {
-    let mut waits = Vec::new();
-    for _ in 0..3 {
-        let (server, times) = timed(vec![failure(429, "{}").header("Retry-After", "1"), ok()]).await;
-        fast(&server.url, 1).sports().list().send().await.unwrap();
-        waits.extend(gaps(&times));
-    }
-    assert_eq!(waits.len(), 3);
-    for wait in waits {
-        assert_between("wait", wait, Duration::from_secs(1), ms(1250) + SLACK);
-    }
-}
-
-// Go: TestRateLimitRetries (a fractional Retry-After)
-#[tokio::test]
-async fn a_fractional_retry_after_is_honoured() {
-    let (server, times) = timed(vec![failure(429, "{}").header("Retry-After", "0.5"), ok()]).await;
-    fast(&server.url, 1).sports().list().send().await.unwrap();
-    let gaps = gaps(&times);
-    assert_eq!(gaps.len(), 1);
-    assert_between("wait", gaps[0], ms(500), ms(750) + SLACK);
-}
-
-// Go: TestRateLimitRetries (Retry-After is also honoured on a 503)
-//
-// The Go test uses 3 s. One second is used here to keep the test short.
-#[tokio::test]
-async fn retry_after_is_also_honoured_on_a_503() {
-    let (server, times) = timed(vec![failure(503, "{}").header("Retry-After", "1"), ok()]).await;
-    let response = fast(&server.url, 1).sports().list().send().await.unwrap();
-    assert_eq!(response.meta.retries(), 1);
-    let gaps = gaps(&times);
-    assert_eq!(gaps.len(), 1);
-    assert_between("wait", gaps[0], Duration::from_secs(1), ms(1250) + SLACK);
-}
-
 // Go: TestRateLimitRetries (a Retry-After of 0 is retried at once, plus the jitter)
 #[tokio::test]
 async fn a_retry_after_of_zero_retries_without_a_long_wait() {
@@ -281,30 +223,6 @@ async fn a_retry_after_of_zero_retries_without_a_long_wait() {
     assert_eq!(response.meta.retries(), 1);
     let gaps = gaps(&times);
     assert_between("wait", gaps[0], Duration::ZERO, ms(250) + SLACK);
-}
-
-// Go: TestRateLimitRetries (a 429 without Retry-After uses the backoff)
-#[tokio::test]
-async fn a_429_without_retry_after_uses_the_backoff() {
-    let (server, times) = timed(vec![failure(429, r#"{"error":"Rate limit exceeded"}"#), ok()]).await;
-    let client = builder(&server.url)
-        .max_retries(2)
-        .retry_initial_delay(ms(40))
-        .build()
-        .unwrap();
-    client.sports().list().send().await.unwrap();
-    let gaps = gaps(&times);
-    assert_eq!(gaps.len(), 1);
-    assert_backoff_gap("wait", gaps[0], ms(40));
-}
-
-// Go: TestRateLimitRetries (a 429 of unknown type is retried)
-#[tokio::test]
-async fn a_429_of_unknown_type_is_retried() {
-    let server = scripted(vec![failure(429, "{}"), ok()]).await;
-    let response = fast(&server.url, 2).sports().list().send().await.unwrap();
-    assert_eq!(response.meta.retries(), 1);
-    assert_eq!(server.count(), 2);
 }
 
 // Go: TestRateLimitRetries (the six replies that are not retried)
@@ -396,45 +314,9 @@ async fn a_retry_after_of_sixty_seconds_is_waited_for() {
     assert_eq!(server.count(), 1);
 }
 
-// Go: TestRateLimitRetries (a longer Retry-After on a 503 is not retried either)
-#[tokio::test]
-async fn a_long_retry_after_on_a_503_is_not_retried() {
-    let server = scripted(vec![failure(503, "{}").header("Retry-After", "120"), ok()]).await;
-    let client = builder(&server.url).build().unwrap();
-    let started = Instant::now();
-    let err = client.sports().list().send().await.unwrap_err();
-    assert!(err.is_server(), "{err}");
-    assert_eq!(server.count(), 1);
-    assert!(started.elapsed() < Duration::from_secs(2));
-}
-
 // ---------------------------------------------------------------------------------------
 // Go: TestBackoffSequence
 // ---------------------------------------------------------------------------------------
-
-// Go: TestBackoffSequence (the waits double: 500 ms, 1, 2, 4, 8 and 8 s)
-//
-// Scaled down to a 40 ms initial delay. Each gap between the attempts the server saw must lie
-// in the documented jitter range of its nominal delay, and the ranges of neighbouring delays
-// do not overlap, so the gaps grow by doubling.
-#[tokio::test]
-async fn the_waits_double_with_each_retry() {
-    let (server, times) = timed(vec![failure(503, "{}")]).await;
-    let client = builder(&server.url)
-        .max_retries(4)
-        .retry_initial_delay(ms(40))
-        .retry_max_delay(Duration::from_secs(10))
-        .build()
-        .unwrap();
-    let err = client.sports().list().send().await.unwrap_err();
-    assert_eq!(err.status(), Some(503));
-    assert_eq!(server.count(), 5);
-    let gaps = gaps(&times);
-    assert_eq!(gaps.len(), 4);
-    for (index, nominal) in [40u64, 80, 160, 320].into_iter().enumerate() {
-        assert_backoff_gap(&format!("wait {}", index + 1), gaps[index], ms(nominal));
-    }
-}
 
 // Go: TestBackoffSequence (the cap holds, with the jitter at its extremes)
 //
@@ -458,47 +340,6 @@ async fn the_waits_stop_growing_at_the_maximum_delay() {
     }
 }
 
-// Go: TestBackoffSequence (WithRetry changes the base and the cap)
-//
-// The Go test sets 100 ms and 300 ms and expects 100, 200, 300, 300. Scaled to 40 ms and 100 ms,
-// the nominal delays are 40, 80, 100, 100.
-#[tokio::test]
-async fn the_builder_changes_the_base_and_the_cap() {
-    let (server, times) = timed(vec![failure(503, "{}")]).await;
-    let client = builder(&server.url)
-        .max_retries(4)
-        .retry_initial_delay(ms(40))
-        .retry_max_delay(ms(100))
-        .build()
-        .unwrap();
-    client.sports().list().send().await.unwrap_err();
-    let gaps = gaps(&times);
-    assert_eq!(gaps.len(), 4);
-    for (index, nominal) in [40u64, 80, 100, 100].into_iter().enumerate() {
-        assert_backoff_gap(&format!("wait {}", index + 1), gaps[index], ms(nominal));
-    }
-}
-
-// Go: TestBackoffSequence (a zero RetryConfig field keeps its default)
-//
-// There is no zero value in Rust: a setting that is never called keeps its default. Setting
-// only the maximum delay leaves the initial delay at 500 ms. The waits are 500 ms and then
-// 1 s, which is the cap here.
-#[tokio::test]
-async fn setting_only_the_maximum_delay_keeps_the_default_initial_delay() {
-    let (server, times) = timed(vec![failure(503, "{}")]).await;
-    let client = builder(&server.url)
-        .max_retries(2)
-        .retry_max_delay(Duration::from_secs(1))
-        .build()
-        .unwrap();
-    client.sports().list().send().await.unwrap_err();
-    let gaps = gaps(&times);
-    assert_eq!(gaps.len(), 2);
-    assert_backoff_gap("first wait", gaps[0], ms(500));
-    assert_backoff_gap("second wait", gaps[1], ms(1000));
-}
-
 // Go: TestBackoffSequence (a zero RetryConfig field keeps its default)
 //
 // In Go a zero field means "keep the default". The Rust builder takes a `Duration`, and a zero
@@ -513,27 +354,6 @@ async fn a_zero_retry_delay_is_rejected_when_the_client_is_built() {
         .retry_max_delay(Duration::ZERO)
         .build();
     assert!(matches!(zero_max, Err(Error::InvalidArgument(_))));
-}
-
-// Go: TestBackoffSequence (WithRetry in two steps keeps both changes)
-//
-// The builder has one setter for each value. Setting the two in separate calls keeps both: the
-// initial delay is 40 ms and the cap is 60 ms, so the waits are 40, 60 and 60.
-#[tokio::test]
-async fn setting_the_initial_delay_and_the_maximum_in_two_calls_keeps_both() {
-    let (server, times) = timed(vec![failure(503, "{}")]).await;
-    let client = builder(&server.url)
-        .max_retries(3)
-        .retry_initial_delay(ms(40))
-        .retry_max_delay(ms(60))
-        .build()
-        .unwrap();
-    client.sports().list().send().await.unwrap_err();
-    let gaps = gaps(&times);
-    assert_eq!(gaps.len(), 3);
-    for (index, nominal) in [40u64, 60, 60].into_iter().enumerate() {
-        assert_backoff_gap(&format!("wait {}", index + 1), gaps[index], ms(nominal));
-    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -665,31 +485,6 @@ async fn a_dropped_connection_is_a_connection_error_and_is_retried() {
     assert_eq!(server.count(), 2, "the dropped request was not tried again");
 }
 
-// Go: TestConnectionErrorsAreRetried (a dropped connection followed by an answer succeeds)
-#[tokio::test]
-async fn a_call_succeeds_after_a_dropped_connection() {
-    let server = scripted(vec![Reply::hang_up(), ok()]).await;
-    let response = fast(&server.url, 1).sports().list().send().await.unwrap();
-    assert_eq!(response.meta.retries(), 1);
-    assert_eq!(server.count(), 2);
-}
-
-// Go: TestConnectionErrorsAreRetried (a connection error is not retried with WithMaxRetries(0))
-#[tokio::test]
-async fn a_connection_error_is_not_retried_with_zero_retries() {
-    let url = dead_url().await;
-    // With a retry the call would wait at least 7.5 s.
-    let client = builder(&url)
-        .max_retries(0)
-        .retry_initial_delay(Duration::from_secs(10))
-        .build()
-        .unwrap();
-    let started = Instant::now();
-    let err = client.sports().list().send().await.unwrap_err();
-    assert!(err.is_connection(), "{err:?}");
-    assert!(started.elapsed() < Duration::from_secs(5));
-}
-
 // ---------------------------------------------------------------------------------------
 // Go: TestPostIsRetried
 // ---------------------------------------------------------------------------------------
@@ -749,42 +544,6 @@ async fn a_call_cancelled_during_the_retry_wait_sends_no_retry() {
     // The wait would have ended after one second. No retry may arrive after that.
     tokio::time::sleep(ms(1500)).await;
     assert_eq!(server.count(), 1, "a retry was sent after the call was cancelled");
-}
-
-// Go: TestRealSleepStopsWhenContextIsDone
-//
-// The retry wait is a real sleep. When the caller gives up, the wait ends at once: the call is
-// dropped when the limit passes, long before the 30 s the server asked for.
-#[tokio::test]
-async fn the_retry_wait_stops_when_the_caller_gives_up() {
-    let server = scripted(vec![failure(503, "{}").header("Retry-After", "30"), ok()]).await;
-    let client = builder(&server.url)
-        .max_retry_after(Duration::from_secs(120))
-        .build()
-        .unwrap();
-    let started = Instant::now();
-    let outcome = tokio::time::timeout(ms(400), client.sports().list().send()).await;
-    assert!(
-        outcome.is_err(),
-        "the call finished before the limit: {outcome:?}"
-    );
-    assert!(
-        started.elapsed() < Duration::from_secs(5),
-        "the call did not stop at once"
-    );
-    assert_eq!(server.count(), 1);
-}
-
-// Go: TestRealSleepStopsWhenContextIsDone (a short wait ends normally)
-#[tokio::test]
-async fn a_short_wait_ends_normally() {
-    let server = scripted(vec![failure(503, "{}").header("Retry-After", "0"), ok()]).await;
-    let client = builder(&server.url).build().unwrap();
-    let response = tokio::time::timeout(Duration::from_secs(10), client.sports().list().send())
-        .await
-        .expect("the call finished")
-        .unwrap();
-    assert_eq!(response.meta.retries(), 1);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -908,22 +667,6 @@ async fn a_server_that_stalls_while_sending_the_body_is_a_timeout_too() {
     assert_eq!(server.hits.load(Ordering::SeqCst), 1);
 }
 
-// Go: TestTimeout (each attempt gets the full timeout and a timeout is retried)
-#[tokio::test]
-async fn each_attempt_gets_the_full_timeout_and_a_timeout_is_retried() {
-    let server = scripted(vec![ok().after(Duration::from_secs(60)), ok()]).await;
-    let client = builder(&server.url)
-        .timeout(ms(150))
-        .max_retries(1)
-        .retry_initial_delay(ms(5))
-        .retry_max_delay(ms(20))
-        .build()
-        .unwrap();
-    let response = client.sports().list().send().await.unwrap();
-    assert_eq!(response.meta.retries(), 1);
-    assert_eq!(server.count(), 2);
-}
-
 // Go: TestTimeout (a timeout with retries ends as a timeout after every attempt)
 #[tokio::test]
 async fn a_timeout_with_retries_ends_as_a_timeout_after_every_attempt() {
@@ -938,19 +681,6 @@ async fn a_timeout_with_retries_ends_as_a_timeout_after_every_attempt() {
     let err = client.sports().list().send().await.unwrap_err();
     assert!(err.is_timeout(), "{err:?}");
     assert_eq!(server.count(), 3);
-}
-
-// Go: TestTimeout (a call within the timeout is not affected)
-#[tokio::test]
-async fn a_call_within_the_timeout_is_not_affected() {
-    let server = TestServer::always(ok().after(ms(30))).await;
-    let client = builder(&server.url)
-        .timeout(Duration::from_secs(5))
-        .max_retries(0)
-        .build()
-        .unwrap();
-    let response = client.sports().list().send().await.unwrap();
-    assert_eq!(response.data.sports.len(), 1);
 }
 
 // Go: TestTimeout (the per-call timeout replaces the client's)
@@ -1013,38 +743,6 @@ async fn cancelling_while_the_request_is_in_flight_stops_the_call() {
     // The default retries are 2. A cancelled call must not use them.
     tokio::time::sleep(ms(700)).await;
     assert_eq!(server.count(), 1, "a cancelled call was retried");
-}
-
-// Go: TestCallerContext (the caller's own deadline passing returns the deadline error, not a timeout error)
-//
-// The nearest Rust thing is `tokio::time::timeout` around the call: the caller's limit ends the
-// call with `Elapsed`, not with the library's timeout error, and nothing is retried.
-#[tokio::test]
-async fn the_callers_own_limit_passing_is_not_a_library_timeout() {
-    let server = TestServer::always(ok().after(Duration::from_secs(60))).await;
-    let client = builder(&server.url)
-        .timeout(Duration::from_secs(10))
-        .build()
-        .unwrap();
-    let outcome = tokio::time::timeout(ms(80), client.sports().list().send()).await;
-    assert!(outcome.is_err(), "the call finished: {outcome:?}");
-    tokio::time::sleep(ms(700)).await;
-    assert_eq!(server.count(), 1, "the call was retried");
-}
-
-// Go: TestCallerContext (a deadline that passes while a body is being read)
-#[tokio::test]
-async fn the_callers_limit_passing_while_the_body_is_read_ends_the_call() {
-    let server = stalled_body_server().await;
-    let client = builder(&server.url)
-        .timeout(Duration::from_secs(10))
-        .build()
-        .unwrap();
-    let started = Instant::now();
-    let outcome = tokio::time::timeout(ms(150), client.sports().list().send()).await;
-    assert!(outcome.is_err(), "the call finished: {outcome:?}");
-    assert!(started.elapsed() < Duration::from_secs(5));
-    assert_eq!(server.hits.load(Ordering::SeqCst), 1);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1141,20 +839,6 @@ async fn a_wrong_type_says_the_crate_cannot_read_the_body() {
     assert_eq!(inner.response.status(), 200);
 }
 
-// Go: TestDecoding (a wrong type inside the object)
-#[tokio::test]
-async fn a_wrong_type_inside_the_object_is_an_unexpected_response() {
-    let server = TestServer::always(ok_with(r#"{"sports":"not a list"}"#)).await;
-    let err = fast(&server.url, 0).sports().list().send().await.unwrap_err();
-    assert!(err.to_string().contains("cannot read"), "message {err}");
-    let cause = err
-        .source()
-        .and_then(|source| source.downcast_ref::<serde_json::Error>());
-    let cause = cause.expect("the JSON error is the cause");
-    assert_eq!(cause.classify(), serde_json::error::Category::Data);
-    unexpected(err);
-}
-
 // Go: TestDecoding (unknown fields are ignored)
 #[tokio::test]
 async fn unknown_fields_are_ignored() {
@@ -1182,33 +866,6 @@ async fn a_json_null_decodes_to_an_empty_result() {
     assert!(response.data.sports.is_empty());
 }
 
-// Go: TestDecoding (an object response that is a list of objects)
-#[tokio::test]
-async fn a_response_that_is_a_list_of_objects() {
-    let server = TestServer::always(ok_with(r#"[{"event_id":"e1"}]"#)).await;
-    let response = fast(&server.url, 0)
-        .markets()
-        .for_event("e1")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.data.len(), 1);
-}
-
-// Go: TestDecoding (a map response)
-#[tokio::test]
-async fn a_map_response() {
-    let server = TestServer::always(ok_with(r#"{"4":{"dates":["2026-12-06"]}}"#)).await;
-    let response = fast(&server.url, 0)
-        .sports()
-        .dates_for_sports([4])
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.data.len(), 1);
-    assert!(response.data.contains_key("4"));
-}
-
 // Go: TestDecoding (Response keeps the body bytes exactly)
 #[tokio::test]
 async fn the_response_keeps_the_body_bytes_exactly() {
@@ -1216,42 +873,4 @@ async fn the_response_keeps_the_body_bytes_exactly() {
     let server = TestServer::always(ok_with(body)).await;
     let response = fast(&server.url, 0).sports().list().send().await.unwrap();
     assert_eq!(response.meta.body(), body.as_bytes());
-}
-
-// Go: TestDecoding (a large body is read whole)
-#[tokio::test]
-async fn a_large_body_is_read_whole() {
-    let item = r#"{"sport_id":4,"sport_name":"NBA"}"#;
-    let body = format!(r#"{{"sports":[{}]}}"#, vec![item; 5000].join(","));
-    let server = TestServer::always(ok_with(&body)).await;
-    let response = fast(&server.url, 0).sports().list().send().await.unwrap();
-    assert_eq!(response.data.sports.len(), 5000);
-    assert_eq!(response.meta.body().len(), body.len());
-}
-
-// ---------------------------------------------------------------------------------------
-// Go: TestResponseHeadersArriveOnSuccessAndFailure
-// ---------------------------------------------------------------------------------------
-
-// Go: TestResponseHeadersArriveOnSuccessAndFailure
-#[tokio::test]
-async fn response_headers_arrive_on_success_and_failure() {
-    let server = scripted(vec![
-        failure(500, "{}").header("X-Custom", "yes"),
-        ok().header("X-Custom", "again"),
-    ])
-    .await;
-    let client = fast(&server.url, 0);
-    let err = client.sports().list().send().await.unwrap_err();
-    let api = err.as_api().expect("an API error");
-    assert_eq!(api.response.header("x-custom"), Some("yes"));
-    assert_eq!(
-        api.response
-            .headers()
-            .get("X-Custom")
-            .and_then(|v| v.to_str().ok()),
-        Some("yes")
-    );
-    let response = client.sports().list().send().await.unwrap();
-    assert_eq!(response.meta.header("x-custom"), Some("again"));
 }

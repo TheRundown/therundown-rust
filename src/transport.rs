@@ -495,6 +495,15 @@ mod tests {
             retry_delay(&api_error(429, &[], "{}"), 2, &p, 0.5),
             Some(Duration::from_secs(1))
         );
+        assert_eq!(
+            retry_delay(
+                &api_error(429, &[], r#"{"error":"rate limit exceeded"}"#),
+                1,
+                &p,
+                0.5
+            ),
+            Some(Duration::from_millis(500))
+        );
         // A daily or monthly data point limit is not retried, whatever Retry-After says.
         let daily = api_error(
             429,
