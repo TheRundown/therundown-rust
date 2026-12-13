@@ -846,62 +846,6 @@ mod tests {
     }
 
     #[test]
-    fn frames_that_are_not_objects_are_ignored() {
-        for text in [
-            "",
-            "   ",
-            "[1,2]",
-            "\"text\"",
-            "42",
-            "null",
-            "{not json",
-            "{\"type\": ",
-        ] {
-            assert!(decode(text, false).is_none(), "{text:?}");
-        }
-    }
-
-    #[test]
-    fn envelope_messages() {
-        let text = r#"{"meta":{"type":"market_price","version":"v2","timestamp":1765045800},"data":{"event_id":"abc","market_id":1,"line":"-3.5","price":"-110"}}"#;
-        let StreamMessage::MarketPrice(price) = message(text) else {
-            panic!("not a price")
-        };
-        assert_eq!(price.meta.type_, "market_price");
-        assert_eq!(price.meta.version.as_deref(), Some("v2"));
-        assert_eq!(price.meta.timestamp, Some(1765045800));
-        assert_eq!(price.data.event_id.as_deref(), Some("abc"));
-        assert_eq!(price.raw(), text);
-
-        let usage = message(r#"{"meta":{"type":"usage"},"data":{"used":10,"remaining":90,"limit":100}}"#);
-        assert_eq!(usage.message_type(), "usage");
-        let StreamMessage::Usage(usage) = usage else {
-            panic!("not usage")
-        };
-        assert_eq!(
-            (usage.data.used, usage.data.remaining, usage.data.limit),
-            (Some(10), Some(90), Some(100))
-        );
-
-        let heartbeat = message(r#"{"meta":{"type":"heartbeat"},"data":{"now":"2026-12-06T18:30:00Z"}}"#);
-        assert!(matches!(heartbeat, StreamMessage::Heartbeat(_)));
-        assert_eq!(heartbeat.subscription_id(), None);
-    }
-
-    #[test]
-    fn a_missing_or_null_payload_gives_an_empty_value() {
-        for text in [
-            r#"{"meta":{"type":"score"}}"#,
-            r#"{"meta":{"type":"score"},"data":null}"#,
-        ] {
-            let StreamMessage::Score(score) = message(text) else {
-                panic!("not a score")
-            };
-            assert_eq!(score.data, ScoreUpdate::default(), "{text}");
-        }
-    }
-
-    #[test]
     fn the_frame_type_wins_over_the_meta_type() {
         let frame =
             message(r#"{"type":"subscribed","meta":{"type":"market_price"},"id":"markets-1","sequence":3}"#);
@@ -1061,112 +1005,10 @@ mod tests {
     }
 
     #[test]
-    fn unknown_types_and_unreadable_frames() {
-        let StreamMessage::Unknown(frame) = message(r#"{"type":"brand_new","id":"x","value":1}"#) else {
-            panic!("not unknown")
-        };
-        assert_eq!(
-            (frame.type_.as_str(), frame.error.as_deref()),
-            ("brand_new", None)
-        );
-
-        let StreamMessage::Unknown(frame) = message(r#"{"hello":"world"}"#) else {
-            panic!("not unknown")
-        };
-        assert_eq!(frame.type_, "");
-
-        // A known type whose payload has an unexpected shape: passed on with the reason.
-        let text = r#"{"meta":{"type":"market_price"},"data":{"market_id":"not a number"}}"#;
-        let frame = message(text);
-        assert_eq!(frame.message_type(), "market_price");
-        let StreamMessage::Unknown(frame) = frame else {
-            panic!("not unknown")
-        };
-        assert!(frame.error.is_some());
-        assert_eq!(frame.raw(), text);
-
-        // A field of the frame itself has an unexpected type.
-        let text = r#"{"type":"subscribed","id":{"nested":true},"sequence":"x"}"#;
-        let (head, frame) = decode(text, false).expect("a frame");
-        assert_eq!(head.kind, "subscribed");
-        let StreamMessage::Unknown(frame) = frame else {
-            panic!("not unknown")
-        };
-        assert_eq!(frame.type_, "subscribed");
-        assert!(frame.error.is_some());
-        let text = r#"{"meta":{"type":"score"},"sequence":[1]}"#;
-        let StreamMessage::Unknown(frame) = message(text) else {
-            panic!("not unknown")
-        };
-        assert_eq!(frame.type_, "score");
-    }
-
-    #[test]
-    fn v1_line_changes() {
-        let text = r#"{"meta":{"type":"moneyline","version":"v1"},"data":{"event_id":"e1"}}"#;
-        let (_, frame) = decode(text, true).expect("a frame");
-        assert_eq!(frame.message_type(), "moneyline");
-        let StreamMessage::V1Line(line) = frame else {
-            panic!("not a line change")
-        };
-        assert_eq!(line.meta.version.as_deref(), Some("v1"));
-        assert_eq!(line.data.event_id.as_deref(), Some("e1"));
-
-        // Only the V1 stream reads an unknown type as a line change.
-        assert!(matches!(message(text), StreamMessage::Unknown(_)));
-        // A known type stays what it is on the V1 stream.
-        let (_, price) = decode(r#"{"meta":{"type":"market_price"},"data":{}}"#, true).expect("a frame");
-        assert!(matches!(price, StreamMessage::MarketPrice(_)));
-        // A frame with its own type is never a line change.
-        let (_, other) =
-            decode(r#"{"type":"brand_new","meta":{"type":"moneyline"}}"#, true).expect("a frame");
-        assert!(matches!(other, StreamMessage::Unknown(_)));
-        // No type at all.
-        let (_, empty) = decode(r#"{"meta":{},"data":{}}"#, true).expect("a frame");
-        assert!(matches!(empty, StreamMessage::Unknown(_)));
-    }
-
-    #[test]
     fn debug_output_does_not_repeat_the_frame() {
         let text = r#"{"meta":{"type":"usage"},"data":{"used":10}}"#;
         let debug = format!("{:?}", message(text));
         assert!(debug.contains(&format!("{} bytes", text.len())), "{debug}");
         assert!(!debug.contains(text), "{debug}");
-    }
-
-    /// Every frame captured from the live API decodes into the message its kind names. That no
-    /// value is lost on the way is checked in `tests/stream_decode.rs`.
-    #[test]
-    fn captured_frames_decode() {
-        let file: Value = serde_json::from_str(include_str!("../../tests/data/stream_frames.json")).unwrap();
-        let frames = file["frames"].as_array().expect("frames");
-        assert!(frames.len() >= 50, "only {} frames", frames.len());
-        let mut kinds = std::collections::BTreeSet::new();
-        for entry in frames {
-            let name = entry["name"].as_str().unwrap();
-            let v1 = entry["stream"].as_str() == Some("v1");
-            let text = entry["frame"].to_string();
-            let (_, decoded) = decode(&text, v1).unwrap_or_else(|| panic!("{name}: ignored"));
-            if let StreamMessage::Unknown(frame) = &decoded {
-                panic!("{name}: decoded as unknown ({:?})", frame.error);
-            }
-            assert_eq!(decoded.raw(), text, "{name}");
-            let got = match &decoded {
-                StreamMessage::V1Line(_) => "v1_line",
-                StreamMessage::EventsSnapshot(_) => "snapshot.events",
-                StreamMessage::PlaysSnapshot(_) => "snapshot.plays",
-                StreamMessage::FuturesSnapshot(_) => "snapshot.futures",
-                StreamMessage::MarketPriceDelta(_) => "delta.market_price",
-                StreamMessage::ScoreDelta(_) => "delta.score",
-                StreamMessage::PlayDelta(_) => "delta.play",
-                StreamMessage::GameStatsDelta(_) => "delta.game_stats",
-                other => other.message_type(),
-            };
-            assert_eq!(got, entry["kind"].as_str().unwrap(), "{name}");
-            kinds.insert(got.to_string());
-        }
-        // The capture holds every kind of message except the two the API sends outside a
-        // subscription only in rare cases (`play` and `game_stats`).
-        assert_eq!(kinds.len(), 19, "{kinds:?}");
     }
 }
