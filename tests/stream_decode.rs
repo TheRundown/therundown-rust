@@ -566,6 +566,19 @@ async fn unknown_and_broken_frames() {
     assert_eq!(unknown.type_, "subscribed");
     assert_eq!(unknown.raw(), input);
 
+    // A header field of the wrong type on a message that names its type only in meta.
+    let input = r#"{"meta":{"type":"score"},"sequence":[1]}"#;
+    let message = send_and_recv(&conn, &stream, input).await;
+    let StreamMessage::Unknown(unknown) = message else {
+        panic!("got {message:?}, want Unknown");
+    };
+    assert!(
+        unknown.error.is_some(),
+        "expected error on wrong-type header field"
+    );
+    assert_eq!(unknown.type_, "score");
+    assert_eq!(unknown.raw(), input);
+
     // A delta whose inner type is unknown.
     let input = r#"{"type":"delta","id":"x","sub_sequence":1,"data":{"meta":{"type":"mystery"},"data":{}}}"#;
     let message = send_and_recv(&conn, &stream, input).await;
