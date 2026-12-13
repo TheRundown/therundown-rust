@@ -805,5 +805,4 @@ def emit(api: Api, out_dir: str) -> List[str]:
         written.append(path)
     rustfmt(written, crate_edition(out_dir))
     written.extend(testdata.write_fixtures(api, os.path.join(out_dir, "tests", "data", "fixtures")))
-    written.append(testdata.write_stream_frames(os.path.join(out_dir, "tests", "data", "stream_frames.json")))
     return written
