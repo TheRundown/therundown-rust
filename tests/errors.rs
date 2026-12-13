@@ -9,7 +9,7 @@
 mod support;
 
 use std::error::Error as StdError;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use support::server::{dead_url, Reply, TestServer};
 use therundown::{ApiError, Error, OddsFormat, RateLimitType, ResponseMeta};
@@ -449,6 +449,20 @@ async fn a_429_reports_retry_after_limit_and_used() {
     assert_eq!(inner.retry_after, Some(Duration::from_secs(2)));
     assert_eq!(inner.limit, Some(10));
     assert_eq!(inner.used, Some(11));
+}
+
+// An HTTP-date Retry-After is measured from the present. The values themselves are unit-tested
+// in `src/response.rs` with a fixed clock.
+#[tokio::test]
+async fn an_http_date_retry_after_is_measured_from_now() {
+    // 4133980799 is Fri, 31 Dec 2100 23:59:59 GMT.
+    let err = error_for(failure(429, "{}").header("Retry-After", "Fri, 31 Dec 2100 23:59:59 GMT")).await;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64();
+    let wait = api(&err).response.retry_after().expect("a wait").as_secs_f64();
+    assert!((wait - (4_133_980_799.0 - now)).abs() < 5.0, "{wait} s");
 }
 
 // Go: TestRateLimitClassification (no Retry-After gives 0 and limit figures stay 0)
