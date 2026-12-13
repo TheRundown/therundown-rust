@@ -366,7 +366,7 @@ impl MarketsListRequest {
         query.strs("family", &self.family);
         query.strs("scope", &self.scope);
         query.strs("settlement", &self.settlement);
-        query.int("sport_id", self.sport_id);
+        query.scalar("sport_id", self.sport_id);
         Ok(Operation {
             method: "GET",
             path: "/api/v2/markets".to_string(),
@@ -466,7 +466,7 @@ impl MarketsAvailableRequest {
         );
         query.flag01("hide_closed_markets", self.hide_closed_markets);
         query.flag01("include_counts", self.include_counts);
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         Ok(Operation {
             method: "GET",
             path: format!(
@@ -569,7 +569,7 @@ impl MarketsAvailableByDateRequest {
         );
         query.flag01("hide_closed_markets", self.hide_closed_markets);
         query.flag01("include_counts", self.include_counts);
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         Ok(Operation {
             method: "GET",
             path: format!("/api/v2/sports/markets/{}", path_segment(&self.date)),
@@ -694,7 +694,7 @@ impl MarketsForEventRequest {
             self.participant_type.map(|value| value.as_str()),
         );
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("hide_closed", self.hide_closed);
+        query.scalar("hide_closed", self.hide_closed);
         query.strs("class", &self.class);
         query.strs("family", &self.family);
         query.flag01("include_counts", self.include_counts);
@@ -801,8 +801,8 @@ impl MarketsHistoryRequest {
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("from", self.from.as_deref());
         query.text("to", self.to.as_deref());
-        query.int("limit", self.limit);
-        query.boolean("main_line", self.main_line);
+        query.scalar("limit", self.limit);
+        query.scalar("main_line", self.main_line);
         Ok(Operation {
             method: "GET",
             path: format!("/api/v2/events/{}/markets/history", path_segment(&self.event_id)),
@@ -972,13 +972,13 @@ impl MarketsLineHistoryRequest {
         require_segment("event_id", &self.event_id)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("participant_id", self.participant_id);
+        query.scalar("participant_id", self.participant_id);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("line", self.line.as_deref());
         query.text("from", self.from.as_deref());
         query.text("to", self.to.as_deref());
-        query.int("limit", self.limit);
-        query.boolean("main_line", self.main_line);
+        query.scalar("limit", self.limit);
+        query.scalar("main_line", self.main_line);
         Ok(Operation {
             method: "GET",
             path: format!(
@@ -1074,9 +1074,9 @@ impl MarketsPriceHistoryRequest {
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.text("from", self.from.as_deref());
         query.text("to", self.to.as_deref());
-        query.int("limit", self.limit);
+        query.scalar("limit", self.limit);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("main_line", self.main_line);
+        query.scalar("main_line", self.main_line);
         Ok(Operation {
             method: "GET",
             path: "/api/v2/markets/history".to_string(),
@@ -1233,11 +1233,11 @@ impl MarketsDeltaRequest {
         let mut query = Query::default();
         query.text("last_id", Some(self.last_id.as_str()));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("sport_id", self.sport_id);
+        query.scalar("sport_id", self.sport_id);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.ints("market_ids", &self.market_ids);
         query.text("event_id", self.event_id.as_deref());
-        query.int("limit", self.limit);
+        query.scalar("limit", self.limit);
         query.text(
             "affiliate_visibility_token",
             self.affiliate_visibility_token.as_deref(),

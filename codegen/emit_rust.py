@@ -406,32 +406,21 @@ def param_text(p: Param) -> str:
 def query_statement(p: Param, expr: str, required: bool) -> str:
     k = p.kind
     name = rust_string(p.name)
-    if required:
-        if k == "csv_int":
-            return f"query.ints({name}, &{expr});"
-        if k == "csv_str":
-            return f"query.strs({name}, &{expr});"
-        if k == "integer":
-            return f"query.int({name}, Some({expr}));"
-        return f"query.text({name}, Some({expr}.as_str()));"
     if k == "csv_int":
         return f"query.ints({name}, &{expr});"
-    if k == "csv_str" or (k in ("csv_enum", "repeat") and not p.enum and k != "repeat"):
+    if k in ("csv_str", "csv_enum"):
         return f"query.strs({name}, &{expr});"
-    if k == "csv_enum":
-        return f"query.csv({name}, &{expr});"
     if k == "repeat":
         return f"query.repeat({name}, &{expr});"
-    if k == "boolean":
-        return f"query.boolean({name}, {expr});"
+    if k in ("integer", "number", "boolean"):
+        value = f"Some({expr})" if required else expr
+        return f"query.scalar({name}, {value});"
+    if required:
+        return f"query.text({name}, Some({expr}.as_str()));"
     if k == "flag01":
         return f"query.flag01({name}, {expr});"
     if k == "flag_true":
         return f"query.flag_true({name}, {expr});"
-    if k == "integer":
-        return f"query.int({name}, {expr});"
-    if k == "number":
-        return f"query.float({name}, {expr});"
     if k == "enum" and p.enum:
         return f"query.text({name}, {expr}.map(|value| value.as_str()));"
     return f"query.text({name}, {expr}.as_deref());"

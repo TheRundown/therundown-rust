@@ -99,8 +99,8 @@ impl ReferenceAffiliatesRequest {
 
     fn operation(&self) -> Result<Operation> {
         let mut query = Query::default();
-        query.csv("include", &self.include);
-        query.int("sport_id", self.sport_id);
+        query.strs("include", &self.include);
+        query.scalar("sport_id", self.sport_id);
         Ok(Operation {
             method: "GET",
             path: "/api/v2/affiliates".to_string(),
@@ -148,8 +148,8 @@ impl ReferenceSportsbooksRequest {
 
     fn operation(&self) -> Result<Operation> {
         let mut query = Query::default();
-        query.csv("include", &self.include);
-        query.int("sport_id", self.sport_id);
+        query.strs("include", &self.include);
+        query.scalar("sport_id", self.sport_id);
         Ok(Operation {
             method: "GET",
             path: "/api/v2/sportsbooks".to_string(),

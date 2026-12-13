@@ -127,12 +127,12 @@ impl PromotionsListRequest {
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.int("sport_id", self.sport_id);
+        query.scalar("sport_id", self.sport_id);
         query.text("event_id", self.event_id.as_deref());
         query.text("type", self.type_.map(|value| value.as_str()));
         query.text("status", self.status.map(|value| value.as_str()));
         query.text("date", self.date.as_deref());
-        query.int("limit", self.limit);
+        query.scalar("limit", self.limit);
         query.text("cursor", self.cursor.as_deref());
         Ok(Operation {
             method: "GET",

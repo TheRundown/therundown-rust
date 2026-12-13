@@ -12,49 +12,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use support::server::{Reply, Seen, TestServer};
+use support::server::{empty_server, sports_server, Reply, TestServer, KEY_HEADER, SPORTS_BODY};
 use support::{client, TEST_KEY};
 use therundown::models::ParlayBookRequest;
 use therundown::{Client, ClientBuilder, Error, OddsFormat};
 
-const SPORTS_BODY: &str = r#"{"sports":[{"sport_id":4,"sport_name":"NBA"}]}"#;
-const KEY_HEADER: &str = "x-therundown-key";
-
 fn builder(url: &str) -> ClientBuilder {
     Client::builder().api_key(TEST_KEY).base_url(url).max_retries(0)
-}
-
-async fn sports_server() -> TestServer {
-    TestServer::always(Reply::json(200, SPORTS_BODY)).await
-}
-
-async fn empty_server() -> TestServer {
-    TestServer::always(Reply::json(200, "{}")).await
-}
-
-/// Every value of the key header, as the server received it.
-fn key_header_values(seen: &Seen) -> Vec<&str> {
-    seen.headers
-        .iter()
-        .filter(|(name, _)| name == KEY_HEADER)
-        .map(|(_, value)| value.as_str())
-        .collect()
-}
-
-fn header_values<'a>(seen: &'a Seen, name: &str) -> Vec<&'a str> {
-    seen.headers
-        .iter()
-        .filter(|(n, _)| n == name)
-        .map(|(_, value)| value.as_str())
-        .collect()
-}
-
-fn query_values(seen: &Seen, name: &str) -> Vec<String> {
-    seen.query()
-        .into_iter()
-        .filter(|(n, _)| n == name)
-        .map(|(_, v)| v)
-        .collect()
 }
 
 fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -80,18 +44,6 @@ fn assert_no_failures(failures: Vec<String>) {
 // API keys
 // ---------------------------------------------------------------------------------------
 
-// Go: TestAPIKeySources (the rows that do not read the environment)
-#[tokio::test]
-async fn api_key_from_the_builder_is_sent_in_the_header() {
-    let server = sports_server().await;
-    let client = builder(&server.url).api_key("opt-key").build().unwrap();
-    assert!(client.has_api_key());
-    client.sports().list().send().await.unwrap();
-    let seen = server.seen();
-    assert_eq!(seen.len(), 1);
-    assert_eq!(key_header_values(&seen[0]), vec!["opt-key"]);
-}
-
 // Go: TestAPIKeySources ("whitespace around an option key is trimmed")
 #[tokio::test]
 async fn whitespace_around_a_builder_key_is_trimmed() {
@@ -104,7 +56,7 @@ async fn whitespace_around_a_builder_key_is_trimmed() {
     client.sports().list().send().await.unwrap();
     let seen = server.seen();
     assert_eq!(seen.len(), 1);
-    assert_eq!(key_header_values(&seen[0]), vec!["padded-key"]);
+    assert_eq!(seen[0].header_values(KEY_HEADER), vec!["padded-key"]);
 }
 
 // Go: TestAPIKeySources ("a Latin-1 character is allowed"). The Rust client is stricter on
@@ -202,7 +154,7 @@ async fn query_auth_puts_the_key_last() {
         ])
     );
     assert!(
-        key_header_values(&seen[0]).is_empty(),
+        seen[0].header_values(KEY_HEADER).is_empty(),
         "a key header was sent with query auth"
     );
 }
@@ -219,7 +171,7 @@ async fn a_key_with_special_characters_round_trips_in_the_query() {
     client.events().get("evt-1").send().await.unwrap();
     let seen = server.seen();
     assert_eq!(seen.len(), 1);
-    assert_eq!(query_values(&seen[0], "key"), vec!["k+e/y=1&x"]);
+    assert_eq!(seen[0].query_values("key"), vec!["k+e/y=1&x"]);
     // The raw query holds the key escaped, so "&" and "=" cannot split it.
     assert_eq!(seen[0].raw_query.matches('&').count(), 0, "{}", seen[0].raw_query);
 }
@@ -483,9 +435,9 @@ async fn a_call_header_over_a_client_header_keeps_the_clients_for_other_calls() 
     let seen = server.seen();
     assert_eq!(seen.len(), 2);
     assert_eq!(seen[0].header("x-call"), Some("k"));
-    assert_eq!(header_values(&seen[0], "x-client"), vec!["override"]);
+    assert_eq!(seen[0].header_values("x-client"), vec!["override"]);
     assert_eq!(seen[1].header("x-call"), None);
-    assert_eq!(header_values(&seen[1], "x-client"), vec!["c"]);
+    assert_eq!(seen[1].header_values("x-client"), vec!["c"]);
 }
 
 // Go: TestPerCallOptionsApplyToThatCallOnly ("WithQuery")
@@ -621,8 +573,8 @@ async fn client_headers_replace_user_agent_and_accept() {
     client.sports().list().send().await.unwrap();
     let seen = server.seen();
     assert_eq!(seen.len(), 1);
-    assert_eq!(header_values(&seen[0], "user-agent"), vec!["my-app/2"]);
-    assert_eq!(header_values(&seen[0], "accept"), vec!["application/vnd.test"]);
+    assert_eq!(seen[0].header_values("user-agent"), vec!["my-app/2"]);
+    assert_eq!(seen[0].header_values("accept"), vec!["application/vnd.test"]);
 }
 
 // Go: TestRequestHeaders ("WithHeader cannot replace the key")
@@ -634,7 +586,7 @@ async fn a_call_header_cannot_replace_the_key() {
         let client = client(&server.url);
         client.sports().list().header(name, "other").send().await.unwrap();
         let seen = server.seen();
-        let got = key_header_values(&seen[0]);
+        let got = seen[0].header_values(KEY_HEADER);
         if got != vec![TEST_KEY] {
             failures.push(format!("call header {name}: key header values = {got:?}"));
         }
@@ -651,7 +603,7 @@ async fn a_client_header_cannot_replace_the_key() {
         let client = builder(&server.url).header(name, "other").build().unwrap();
         client.sports().list().send().await.unwrap();
         let seen = server.seen();
-        let got = key_header_values(&seen[0]);
+        let got = seen[0].header_values(KEY_HEADER);
         if got != vec![TEST_KEY] {
             failures.push(format!("client header {name}: key header values = {got:?}"));
         }
@@ -695,7 +647,7 @@ async fn a_post_sends_a_json_body_that_a_header_cannot_retype() {
     let seen = server.seen();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].method, "POST");
-    assert_eq!(header_values(&seen[0], "content-type"), vec!["application/json"]);
+    assert_eq!(seen[0].header_values("content-type"), vec!["application/json"]);
     let sent: Value = serde_json::from_slice(&seen[0].body).expect("the body is JSON");
     let want = json!({
         "legs": [

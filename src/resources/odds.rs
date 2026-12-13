@@ -654,18 +654,18 @@ impl OddsBestLineRequest {
         require_text("event_id", &self.event_id)?;
         let mut query = Query::default();
         query.text("event_id", Some(self.event_id.as_str()));
-        query.int("market_id", Some(self.market_id));
+        query.scalar("market_id", Some(self.market_id));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("period_id", self.period_id);
-        query.int("participant_id", self.participant_id);
-        query.int("participant_type", self.participant_type);
-        query.int("market_participant_id", self.market_participant_id);
+        query.scalar("period_id", self.period_id);
+        query.scalar("participant_id", self.participant_id);
+        query.scalar("participant_type", self.participant_type);
+        query.scalar("market_participant_id", self.market_participant_id);
         query.text("side", self.side.map(|value| value.as_str()));
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.int("limit", self.limit);
-        query.boolean("include_live", self.include_live);
+        query.scalar("limit", self.limit);
+        query.scalar("include_live", self.include_live);
         Ok(Operation {
             method: "GET",
             path: "/api/v2/odds/best-line".to_string(),
@@ -787,18 +787,18 @@ impl OddsBestLineForEventRequest {
     fn operation(&self) -> Result<Operation> {
         require_segment("event_id", &self.event_id)?;
         let mut query = Query::default();
-        query.int("market_id", Some(self.market_id));
+        query.scalar("market_id", Some(self.market_id));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("period_id", self.period_id);
-        query.int("participant_id", self.participant_id);
-        query.int("participant_type", self.participant_type);
-        query.int("market_participant_id", self.market_participant_id);
+        query.scalar("period_id", self.period_id);
+        query.scalar("participant_id", self.participant_id);
+        query.scalar("participant_type", self.participant_type);
+        query.scalar("market_participant_id", self.market_participant_id);
         query.text("side", self.side.map(|value| value.as_str()));
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.int("limit", self.limit);
-        query.boolean("include_live", self.include_live);
+        query.scalar("limit", self.limit);
+        query.scalar("include_live", self.include_live);
         Ok(Operation {
             method: "GET",
             path: format!("/api/v2/events/{}/odds/best-line", path_segment(&self.event_id)),
@@ -934,21 +934,21 @@ impl OddsBestLinesRequest {
     fn operation(&self) -> Result<Operation> {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
-        query.int("market_id", Some(self.market_id));
+        query.scalar("market_id", Some(self.market_id));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("period_id", self.period_id);
-        query.int("participant_id", self.participant_id);
-        query.int("participant_type", self.participant_type);
-        query.int("market_participant_id", self.market_participant_id);
+        query.scalar("period_id", self.period_id);
+        query.scalar("participant_id", self.participant_id);
+        query.scalar("participant_type", self.participant_type);
+        query.scalar("market_participant_id", self.market_participant_id);
         query.text("side", self.side.map(|value| value.as_str()));
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.boolean("include_all", self.include_all);
-        query.int("all_limit", self.all_limit);
-        query.int("sample_limit", self.sample_limit);
-        query.int("limit", self.limit);
-        query.int("offset", self.offset);
+        query.scalar("include_all", self.include_all);
+        query.scalar("all_limit", self.all_limit);
+        query.scalar("sample_limit", self.sample_limit);
+        query.scalar("limit", self.limit);
+        query.scalar("offset", self.offset);
         Ok(Operation {
             method: "GET",
             path: format!(
@@ -1096,18 +1096,18 @@ impl OddsConsensusRequest {
         let mut query = Query::default();
         query.text("event_id", Some(self.event_id.as_str()));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("market_id", self.market_id);
-        query.int("period_id", self.period_id);
+        query.scalar("market_id", self.market_id);
+        query.scalar("period_id", self.period_id);
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("devig", self.devig.map(|value| value.as_str()));
-        query.int("min_books", self.min_books);
-        query.boolean("include_books", self.include_books);
-        query.boolean("include_exchanges", self.include_exchanges);
-        query.int("participant_id", self.participant_id);
-        query.int("participant_type", self.participant_type);
-        query.int("market_participant_id", self.market_participant_id);
+        query.scalar("min_books", self.min_books);
+        query.scalar("include_books", self.include_books);
+        query.scalar("include_exchanges", self.include_exchanges);
+        query.scalar("participant_id", self.participant_id);
+        query.scalar("participant_type", self.participant_type);
+        query.scalar("market_participant_id", self.market_participant_id);
         query.text("side", self.side.map(|value| value.as_str()));
         Ok(Operation {
             method: "GET",
@@ -1251,18 +1251,18 @@ impl OddsConsensusForEventRequest {
         require_segment("event_id", &self.event_id)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("market_id", self.market_id);
-        query.int("period_id", self.period_id);
+        query.scalar("market_id", self.market_id);
+        query.scalar("period_id", self.period_id);
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("devig", self.devig.map(|value| value.as_str()));
-        query.int("min_books", self.min_books);
-        query.boolean("include_books", self.include_books);
-        query.boolean("include_exchanges", self.include_exchanges);
-        query.int("participant_id", self.participant_id);
-        query.int("participant_type", self.participant_type);
-        query.int("market_participant_id", self.market_participant_id);
+        query.scalar("min_books", self.min_books);
+        query.scalar("include_books", self.include_books);
+        query.scalar("include_exchanges", self.include_exchanges);
+        query.scalar("participant_id", self.participant_id);
+        query.scalar("participant_type", self.participant_type);
+        query.scalar("market_participant_id", self.market_participant_id);
         query.text("side", self.side.map(|value| value.as_str()));
         Ok(Operation {
             method: "GET",
@@ -1429,22 +1429,22 @@ impl OddsConsensusByDateRequest {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("offset", self.offset);
-        query.int("market_id", self.market_id);
-        query.int("period_id", self.period_id);
+        query.scalar("offset", self.offset);
+        query.scalar("market_id", self.market_id);
+        query.scalar("period_id", self.period_id);
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("devig", self.devig.map(|value| value.as_str()));
-        query.int("min_books", self.min_books);
-        query.boolean("include_books", self.include_books);
-        query.boolean("include_exchanges", self.include_exchanges);
-        query.int("participant_id", self.participant_id);
-        query.int("participant_type", self.participant_type);
-        query.int("market_participant_id", self.market_participant_id);
+        query.scalar("min_books", self.min_books);
+        query.scalar("include_books", self.include_books);
+        query.scalar("include_exchanges", self.include_exchanges);
+        query.scalar("participant_id", self.participant_id);
+        query.scalar("participant_type", self.participant_type);
+        query.scalar("market_participant_id", self.market_participant_id);
         query.text("side", self.side.map(|value| value.as_str()));
-        query.int("sample_limit", self.sample_limit);
-        query.int("limit", self.limit);
+        query.scalar("sample_limit", self.sample_limit);
+        query.scalar("limit", self.limit);
         Ok(Operation {
             method: "GET",
             path: format!(
@@ -1579,18 +1579,18 @@ impl OddsDislocationsRequest {
         let mut query = Query::default();
         query.text("event_id", Some(self.event_id.as_str()));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("market_id", self.market_id);
-        query.int("period_id", self.period_id);
+        query.scalar("market_id", self.market_id);
+        query.scalar("period_id", self.period_id);
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("venue_type", self.venue_type.map(|value| value.as_str()));
-        query.int("min_edge_bps", self.min_edge_bps);
-        query.float("min_liquidity_usd", self.min_liquidity_usd);
+        query.scalar("min_edge_bps", self.min_edge_bps);
+        query.scalar("min_liquidity_usd", self.min_liquidity_usd);
         query.text("sort", self.sort.map(|value| value.as_str()));
         query.text("devig", self.devig.map(|value| value.as_str()));
-        query.int("min_books", self.min_books);
-        query.int("limit", self.limit);
+        query.scalar("min_books", self.min_books);
+        query.scalar("limit", self.limit);
         Ok(Operation {
             method: "GET",
             path: "/api/v2/odds/dislocations".to_string(),
@@ -1715,18 +1715,18 @@ impl OddsDislocationsForEventRequest {
         require_segment("event_id", &self.event_id)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("market_id", self.market_id);
-        query.int("period_id", self.period_id);
+        query.scalar("market_id", self.market_id);
+        query.scalar("period_id", self.period_id);
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("venue_type", self.venue_type.map(|value| value.as_str()));
-        query.int("min_edge_bps", self.min_edge_bps);
-        query.float("min_liquidity_usd", self.min_liquidity_usd);
+        query.scalar("min_edge_bps", self.min_edge_bps);
+        query.scalar("min_liquidity_usd", self.min_liquidity_usd);
         query.text("sort", self.sort.map(|value| value.as_str()));
         query.text("devig", self.devig.map(|value| value.as_str()));
-        query.int("min_books", self.min_books);
-        query.int("limit", self.limit);
+        query.scalar("min_books", self.min_books);
+        query.scalar("limit", self.limit);
         Ok(Operation {
             method: "GET",
             path: format!(
@@ -1869,21 +1869,21 @@ impl OddsDislocationsByDateRequest {
     fn operation(&self) -> Result<Operation> {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("market_id", self.market_id);
-        query.int("period_id", self.period_id);
+        query.scalar("market_id", self.market_id);
+        query.scalar("period_id", self.period_id);
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text("venue_type", self.venue_type.map(|value| value.as_str()));
-        query.int("min_edge_bps", self.min_edge_bps);
-        query.float("min_liquidity_usd", self.min_liquidity_usd);
+        query.scalar("min_edge_bps", self.min_edge_bps);
+        query.scalar("min_liquidity_usd", self.min_liquidity_usd);
         query.text("sort", self.sort.map(|value| value.as_str()));
         query.text("devig", self.devig.map(|value| value.as_str()));
-        query.int("min_books", self.min_books);
-        query.int("sample_limit", self.sample_limit);
-        query.int("limit", self.limit);
+        query.scalar("min_books", self.min_books);
+        query.scalar("sample_limit", self.sample_limit);
+        query.scalar("limit", self.limit);
         Ok(Operation {
             method: "GET",
             path: format!(
@@ -1995,13 +1995,13 @@ impl OddsSteamersRequest {
 
     fn operation(&self) -> Result<Operation> {
         let mut query = Query::default();
-        query.int("sport_id", Some(self.sport_id));
+        query.scalar("sport_id", Some(self.sport_id));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.text("date", self.date.as_deref());
-        query.int("offset", self.offset);
-        query.int("window_minutes", self.window_minutes);
+        query.scalar("offset", self.offset);
+        query.scalar("window_minutes", self.window_minutes);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.int("limit", self.limit);
+        query.scalar("limit", self.limit);
         Ok(Operation {
             method: "GET",
             path: "/api/v2/odds/steamers".to_string(),
@@ -2077,10 +2077,10 @@ impl OddsSteamersByDateRequest {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("offset", self.offset);
-        query.int("window_minutes", self.window_minutes);
+        query.scalar("offset", self.offset);
+        query.scalar("window_minutes", self.window_minutes);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.int("limit", self.limit);
+        query.scalar("limit", self.limit);
         Ok(Operation {
             method: "GET",
             path: format!(
@@ -2235,23 +2235,23 @@ impl OddsOutliersRequest {
 
     fn operation(&self) -> Result<Operation> {
         let mut query = Query::default();
-        query.int("sport_id", Some(self.sport_id));
-        query.int("affiliate_id", Some(self.affiliate_id));
+        query.scalar("sport_id", Some(self.sport_id));
+        query.scalar("affiliate_id", Some(self.affiliate_id));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.text("date", self.date.as_deref());
-        query.int("offset", self.offset);
-        query.int("market_id", self.market_id);
-        query.int("period_id", self.period_id);
-        query.int("participant_id", self.participant_id);
-        query.int("participant_type", self.participant_type);
-        query.int("market_participant_id", self.market_participant_id);
+        query.scalar("offset", self.offset);
+        query.scalar("market_id", self.market_id);
+        query.scalar("period_id", self.period_id);
+        query.scalar("participant_id", self.participant_id);
+        query.scalar("participant_type", self.participant_type);
+        query.scalar("market_participant_id", self.market_participant_id);
         query.text("side", self.side.map(|value| value.as_str()));
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.int("min_peers", self.min_peers);
-        query.int("sample_limit", self.sample_limit);
-        query.int("limit", self.limit);
+        query.scalar("min_peers", self.min_peers);
+        query.scalar("sample_limit", self.sample_limit);
+        query.scalar("limit", self.limit);
         Ok(Operation {
             method: "GET",
             path: "/api/v2/odds/outliers".to_string(),
@@ -2397,21 +2397,21 @@ impl OddsOutliersByDateRequest {
     fn operation(&self) -> Result<Operation> {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
-        query.int("affiliate_id", Some(self.affiliate_id));
+        query.scalar("affiliate_id", Some(self.affiliate_id));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("offset", self.offset);
-        query.int("market_id", self.market_id);
-        query.int("period_id", self.period_id);
-        query.int("participant_id", self.participant_id);
-        query.int("participant_type", self.participant_type);
-        query.int("market_participant_id", self.market_participant_id);
+        query.scalar("offset", self.offset);
+        query.scalar("market_id", self.market_id);
+        query.scalar("period_id", self.period_id);
+        query.scalar("participant_id", self.participant_id);
+        query.scalar("participant_type", self.participant_type);
+        query.scalar("market_participant_id", self.market_participant_id);
         query.text("side", self.side.map(|value| value.as_str()));
         query.text("line", self.line.as_deref());
-        query.boolean("include_alternates", self.include_alternates);
+        query.scalar("include_alternates", self.include_alternates);
         query.ints("affiliate_ids", &self.affiliate_ids);
-        query.int("min_peers", self.min_peers);
-        query.int("sample_limit", self.sample_limit);
-        query.int("limit", self.limit);
+        query.scalar("min_peers", self.min_peers);
+        query.scalar("sample_limit", self.sample_limit);
+        query.scalar("limit", self.limit);
         Ok(Operation {
             method: "GET",
             path: format!(

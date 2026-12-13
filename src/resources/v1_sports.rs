@@ -222,7 +222,7 @@ impl V1SportsDatesRequest {
 
     fn operation(&self) -> Result<Operation> {
         let mut query = Query::default();
-        query.int("offset", self.offset);
+        query.scalar("offset", self.offset);
         query.text("format", self.format.map(|value| value.as_str()));
         query.flag_true("exclude_canceled", self.exclude_canceled);
         Ok(Operation {
@@ -422,15 +422,15 @@ impl V1SportsScheduleRequest {
 
     fn operation(&self) -> Result<Operation> {
         let mut query = Query::default();
-        query.int("limit", self.limit);
-        query.int("season_year", self.season_year);
-        query.int("season_type_id", self.season_type_id);
+        query.scalar("limit", self.limit);
+        query.scalar("season_year", self.season_year);
+        query.scalar("season_type_id", self.season_type_id);
         query.text("from", self.from.as_deref());
-        query.int("team_id", self.team_id);
+        query.scalar("team_id", self.team_id);
         query.text("last_event_uuid", self.last_event_uuid.as_deref());
         query.text("sort", self.sort.map(|value| value.as_str()));
-        query.int("conference_id", self.conference_id);
-        query.int("division_id", self.division_id);
+        query.scalar("conference_id", self.conference_id);
+        query.scalar("division_id", self.division_id);
         query.repeat("include", &self.include);
         Ok(Operation {
             method: "GET",

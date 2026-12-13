@@ -320,9 +320,9 @@ impl V1EventsListRequest {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("offset", self.offset);
-        query.int("conference_id", self.conference_id);
-        query.int("division_id", self.division_id);
+        query.scalar("offset", self.offset);
+        query.scalar("conference_id", self.conference_id);
+        query.scalar("division_id", self.division_id);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.strs("event_status", &self.event_status);
         query.strs("exclude_status", &self.exclude_status);
@@ -589,9 +589,9 @@ impl V1EventsOpenersRequest {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("offset", self.offset);
-        query.int("conference_id", self.conference_id);
-        query.int("division_id", self.division_id);
+        query.scalar("offset", self.offset);
+        query.scalar("conference_id", self.conference_id);
+        query.scalar("division_id", self.division_id);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.strs("event_status", &self.event_status);
         query.strs("exclude_status", &self.exclude_status);
@@ -715,9 +715,9 @@ impl V1EventsClosingRequest {
         require_segment("date", &self.date)?;
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("offset", self.offset);
-        query.int("conference_id", self.conference_id);
-        query.int("division_id", self.division_id);
+        query.scalar("offset", self.offset);
+        query.scalar("conference_id", self.conference_id);
+        query.scalar("division_id", self.division_id);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.strs("event_status", &self.event_status);
         query.strs("exclude_status", &self.exclude_status);
@@ -807,7 +807,7 @@ impl V1EventsDeltaRequest {
         let mut query = Query::default();
         query.text("last_id", Some(self.last_id.as_str()));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("sport_id", self.sport_id);
+        query.scalar("sport_id", self.sport_id);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.repeat("include", &self.include);
         query.text(
@@ -884,7 +884,7 @@ impl V1EventsDeltaV2Request {
         let mut query = Query::default();
         query.text("last_id", Some(self.last_id.as_str()));
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
-        query.int("sport_id", self.sport_id);
+        query.scalar("sport_id", self.sport_id);
         query.ints("affiliate_ids", &self.affiliate_ids);
         query.text(
             "affiliate_visibility_token",
