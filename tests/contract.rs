@@ -3,11 +3,9 @@
 //! One sample call for every operation, with the exact request it must produce. The checks
 //! are in `tests/support/contract.rs`.
 
-#![allow(clippy::needless_update)]
-
 mod support;
 
-use support::contract::{check, Case};
+use support::contract::{check, erase, fixture, Case};
 use therundown::models::ParlayBookRequest;
 use therundown::{
     AffiliateInclude, DateFormat, DevigMethod, DislocationSort, EventInclude, LineInclude, LineScope,
@@ -18,18 +16,14 @@ use therundown::{
 #[tokio::test]
 async fn v2_get_sports() {
     let case = Case {
-        id: "v2GetSports",
-        name: "client.sports().list",
         method: "GET",
         path: "/api/v2/sports",
         query: &[],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetSports"),
     };
     check(case, |client| async move {
-        client.sports().list().send().await.map(support::contract::erase)
+        client.sports().list().send().await.map(erase)
     })
     .await;
 }
@@ -37,8 +31,6 @@ async fn v2_get_sports() {
 #[tokio::test]
 async fn v2_get_dates_by_sport_id() {
     let case = Case {
-        id: "v2GetDatesBySportID",
-        name: "client.sports().dates",
         method: "GET",
         path: "/api/v2/sports/4/dates",
         query: &[
@@ -46,10 +38,8 @@ async fn v2_get_dates_by_sport_id() {
             ("format", "epoch"),
             ("exclude_canceled", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetDatesBySportID"),
     };
     check(case, |client| async move {
         client
@@ -60,7 +50,7 @@ async fn v2_get_dates_by_sport_id() {
             .exclude_canceled(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -68,8 +58,6 @@ async fn v2_get_dates_by_sport_id() {
 #[tokio::test]
 async fn v2_get_dates_by_sport_i_ds() {
     let case = Case {
-        id: "v2GetDatesBySportIDs",
-        name: "client.sports().dates_for_sports",
         method: "GET",
         path: "/api/v2/sports/dates",
         query: &[
@@ -78,10 +66,8 @@ async fn v2_get_dates_by_sport_i_ds() {
             ("format", "epoch"),
             ("exclude_canceled", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetDatesBySportIDs"),
     };
     check(case, |client| async move {
         client
@@ -92,7 +78,7 @@ async fn v2_get_dates_by_sport_i_ds() {
             .exclude_canceled(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -100,23 +86,14 @@ async fn v2_get_dates_by_sport_i_ds() {
 #[tokio::test]
 async fn v2_get_teams_by_sport() {
     let case = Case {
-        id: "v2GetTeamsBySport",
-        name: "client.sports().teams",
         method: "GET",
         path: "/api/v2/sports/4/teams",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetTeamsBySport"),
     };
     check(case, |client| async move {
-        client
-            .sports()
-            .teams(4)
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.sports().teams(4).send().await.map(erase)
     })
     .await;
 }
@@ -124,23 +101,14 @@ async fn v2_get_teams_by_sport() {
 #[tokio::test]
 async fn v2_get_divisions_by_sport() {
     let case = Case {
-        id: "v2GetDivisionsBySport",
-        name: "client.sports().divisions",
         method: "GET",
         path: "/api/v2/sports/4/divisions",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetDivisionsBySport"),
     };
     check(case, |client| async move {
-        client
-            .sports()
-            .divisions(4)
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.sports().divisions(4).send().await.map(erase)
     })
     .await;
 }
@@ -148,23 +116,14 @@ async fn v2_get_divisions_by_sport() {
 #[tokio::test]
 async fn v2_get_conferences_by_sport() {
     let case = Case {
-        id: "v2GetConferencesBySport",
-        name: "client.sports().conferences",
         method: "GET",
         path: "/api/v2/sports/4/conferences",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetConferencesBySport"),
     };
     check(case, |client| async move {
-        client
-            .sports()
-            .conferences(4)
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.sports().conferences(4).send().await.map(erase)
     })
     .await;
 }
@@ -172,8 +131,6 @@ async fn v2_get_conferences_by_sport() {
 #[tokio::test]
 async fn v2_get_events_by_sport_and_date() {
     let case = Case {
-        id: "v2GetEventsBySportAndDate",
-        name: "client.events().list",
         method: "GET",
         path: "/api/v2/sports/4/events/2026-12-06",
         query: &[
@@ -193,10 +150,8 @@ async fn v2_get_events_by_sport_and_date() {
             ("include", "teams"),
             ("include", "all_periods"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetEventsBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -218,7 +173,7 @@ async fn v2_get_events_by_sport_and_date() {
             .include([EventInclude::Teams, EventInclude::AllPeriods])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -226,8 +181,6 @@ async fn v2_get_events_by_sport_and_date() {
 #[tokio::test]
 async fn v2_get_events_by_date() {
     let case = Case {
-        id: "v2GetEventsByDate",
-        name: "client.events().list_by_date",
         method: "GET",
         path: "/api/v2/sports/events/2026-12-06",
         query: &[
@@ -248,10 +201,8 @@ async fn v2_get_events_by_date() {
             ("include", "teams"),
             ("include", "all_periods"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetEventsByDate"),
     };
     check(case, |client| async move {
         client
@@ -274,7 +225,7 @@ async fn v2_get_events_by_date() {
             .include([EventInclude::Teams, EventInclude::AllPeriods])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -282,8 +233,6 @@ async fn v2_get_events_by_date() {
 #[tokio::test]
 async fn v2_get_event_by_id() {
     let case = Case {
-        id: "v2GetEventByID",
-        name: "client.events().get",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279",
         query: &[
@@ -297,10 +246,8 @@ async fn v2_get_event_by_id() {
             ("line_scope", "main"),
             ("include_live", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetEventByID"),
     };
     check(case, |client| async move {
         client
@@ -317,7 +264,7 @@ async fn v2_get_event_by_id() {
             .include_live(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -325,8 +272,6 @@ async fn v2_get_event_by_id() {
 #[tokio::test]
 async fn v2_get_openers_by_sport_and_date() {
     let case = Case {
-        id: "v2GetOpenersBySportAndDate",
-        name: "client.events().openers",
         method: "GET",
         path: "/api/v2/sports/4/openers/2026-12-06",
         query: &[
@@ -339,10 +284,8 @@ async fn v2_get_openers_by_sport_and_date() {
             ("exclude_status", "STATUS_FINAL,STATUS_IN_PROGRESS"),
             ("hide_closed", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetOpenersBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -358,7 +301,7 @@ async fn v2_get_openers_by_sport_and_date() {
             .hide_closed(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -366,8 +309,6 @@ async fn v2_get_openers_by_sport_and_date() {
 #[tokio::test]
 async fn v2_get_closing_by_sport_and_date() {
     let case = Case {
-        id: "v2GetClosingBySportAndDate",
-        name: "client.events().closing",
         method: "GET",
         path: "/api/v2/sports/4/closing/2026-12-06",
         query: &[
@@ -380,10 +321,8 @@ async fn v2_get_closing_by_sport_and_date() {
             ("exclude_status", "STATUS_FINAL,STATUS_IN_PROGRESS"),
             ("hide_closed", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetClosingBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -399,7 +338,7 @@ async fn v2_get_closing_by_sport_and_date() {
             .hide_closed(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -407,8 +346,6 @@ async fn v2_get_closing_by_sport_and_date() {
 #[tokio::test]
 async fn v2_get_event_openers() {
     let case = Case {
-        id: "v2GetEventOpeners",
-        name: "client.events().openers_for_event",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/openers",
         query: &[
@@ -418,10 +355,8 @@ async fn v2_get_event_openers() {
             ("main_line", "true"),
             ("hide_closed", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetEventOpeners"),
     };
     check(case, |client| async move {
         client
@@ -434,7 +369,7 @@ async fn v2_get_event_openers() {
             .hide_closed(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -442,8 +377,6 @@ async fn v2_get_event_openers() {
 #[tokio::test]
 async fn v2_get_event_closing() {
     let case = Case {
-        id: "v2GetEventClosing",
-        name: "client.events().closing_for_event",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/closing",
         query: &[
@@ -453,10 +386,8 @@ async fn v2_get_event_closing() {
             ("main_line", "true"),
             ("hide_closed", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetEventClosing"),
     };
     check(case, |client| async move {
         client
@@ -469,7 +400,7 @@ async fn v2_get_event_closing() {
             .hide_closed(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -477,8 +408,6 @@ async fn v2_get_event_closing() {
 #[tokio::test]
 async fn v2_get_best_line_by_event() {
     let case = Case {
-        id: "v2GetBestLineByEvent",
-        name: "client.events().best_line",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/best-line",
         query: &[
@@ -486,10 +415,8 @@ async fn v2_get_best_line_by_event() {
             ("period", "period_live_fourth_period"),
             ("affiliate_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetBestLineByEvent"),
     };
     check(case, |client| async move {
         client
@@ -500,7 +427,7 @@ async fn v2_get_best_line_by_event() {
             .affiliate_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -508,8 +435,6 @@ async fn v2_get_best_line_by_event() {
 #[tokio::test]
 async fn v2_get_plays_by_event() {
     let case = Case {
-        id: "v2GetPlaysByEvent",
-        name: "client.events().plays",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/plays",
         query: &[
@@ -517,10 +442,8 @@ async fn v2_get_plays_by_event() {
             ("before_sequence", "25"),
             ("after_sequence", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetPlaysByEvent"),
     };
     check(case, |client| async move {
         client
@@ -531,7 +454,7 @@ async fn v2_get_plays_by_event() {
             .after_sequence(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -539,8 +462,6 @@ async fn v2_get_plays_by_event() {
 #[tokio::test]
 async fn v2_get_delta() {
     let case = Case {
-        id: "v2GetDelta",
-        name: "client.events().delta",
         method: "GET",
         path: "/api/v2/delta",
         query: &[
@@ -549,10 +470,8 @@ async fn v2_get_delta() {
             ("affiliate_ids", "19,23"),
             ("affiliate_visibility_token", "abc123"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetDelta"),
     };
     check(case, |client| async move {
         client
@@ -563,7 +482,7 @@ async fn v2_get_delta() {
             .affiliate_visibility_token("abc123")
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -571,8 +490,6 @@ async fn v2_get_delta() {
 #[tokio::test]
 async fn v2_get_all_markets() {
     let case = Case {
-        id: "v2GetAllMarkets",
-        name: "client.markets().list",
         method: "GET",
         path: "/api/v2/markets",
         query: &[
@@ -582,10 +499,8 @@ async fn v2_get_all_markets() {
             ("settlement", "STATUS_FINAL,STATUS_IN_PROGRESS"),
             ("sport_id", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "[]",
         body: None,
+        answer: fixture("v2GetAllMarkets"),
     };
     check(case, |client| async move {
         client
@@ -598,7 +513,7 @@ async fn v2_get_all_markets() {
             .sport_id(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -606,8 +521,6 @@ async fn v2_get_all_markets() {
 #[tokio::test]
 async fn v2_get_markets_by_sport_and_date() {
     let case = Case {
-        id: "v2GetMarketsBySportAndDate",
-        name: "client.markets().available",
         method: "GET",
         path: "/api/v2/sports/4/markets/2026-12-06",
         query: &[
@@ -619,10 +532,8 @@ async fn v2_get_markets_by_sport_and_date() {
             ("include_counts", "1"),
             ("offset", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetMarketsBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -637,7 +548,7 @@ async fn v2_get_markets_by_sport_and_date() {
             .offset(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -645,8 +556,6 @@ async fn v2_get_markets_by_sport_and_date() {
 #[tokio::test]
 async fn v2_get_markets_by_date() {
     let case = Case {
-        id: "v2GetMarketsByDate",
-        name: "client.markets().available_by_date",
         method: "GET",
         path: "/api/v2/sports/markets/2026-12-06",
         query: &[
@@ -658,10 +567,8 @@ async fn v2_get_markets_by_date() {
             ("include_counts", "1"),
             ("offset", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetMarketsByDate"),
     };
     check(case, |client| async move {
         client
@@ -676,7 +583,7 @@ async fn v2_get_markets_by_date() {
             .offset(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -684,8 +591,6 @@ async fn v2_get_markets_by_date() {
 #[tokio::test]
 async fn v2_get_available_markets_by_event() {
     let case = Case {
-        id: "v2GetAvailableMarketsByEvent",
-        name: "client.markets().for_event",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/markets",
         query: &[
@@ -699,10 +604,8 @@ async fn v2_get_available_markets_by_event() {
             ("family", "STATUS_FINAL,STATUS_IN_PROGRESS"),
             ("include_counts", "1"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "[]",
         body: None,
+        answer: fixture("v2GetAvailableMarketsByEvent"),
     };
     check(case, |client| async move {
         client
@@ -719,7 +622,7 @@ async fn v2_get_available_markets_by_event() {
             .include_counts(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -727,8 +630,6 @@ async fn v2_get_available_markets_by_event() {
 #[tokio::test]
 async fn v2_get_market_history_by_event() {
     let case = Case {
-        id: "v2GetMarketHistoryByEvent",
-        name: "client.markets().history",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/markets/history",
         query: &[
@@ -740,10 +641,8 @@ async fn v2_get_market_history_by_event() {
             ("limit", "25"),
             ("main_line", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetMarketHistoryByEvent"),
     };
     check(case, |client| async move {
         client
@@ -758,7 +657,7 @@ async fn v2_get_market_history_by_event() {
             .main_line(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -766,8 +665,6 @@ async fn v2_get_market_history_by_event() {
 #[tokio::test]
 async fn v2_get_opening_prices_by_event() {
     let case = Case {
-        id: "v2GetOpeningPricesByEvent",
-        name: "client.markets().opening",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/markets/opening",
         query: &[
@@ -775,10 +672,8 @@ async fn v2_get_opening_prices_by_event() {
             ("market_ids", "19,23"),
             ("affiliate_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetOpeningPricesByEvent"),
     };
     check(case, |client| async move {
         client
@@ -789,7 +684,7 @@ async fn v2_get_opening_prices_by_event() {
             .affiliate_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -797,8 +692,6 @@ async fn v2_get_opening_prices_by_event() {
 #[tokio::test]
 async fn v2_get_market_line_history_by_event() {
     let case = Case {
-        id: "v2GetMarketLineHistoryByEvent",
-        name: "client.markets().line_history",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/markets/4/history",
         query: &[
@@ -811,10 +704,8 @@ async fn v2_get_market_line_history_by_event() {
             ("limit", "25"),
             ("main_line", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetMarketLineHistoryByEvent"),
     };
     check(case, |client| async move {
         client
@@ -830,7 +721,7 @@ async fn v2_get_market_line_history_by_event() {
             .main_line(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -838,8 +729,6 @@ async fn v2_get_market_line_history_by_event() {
 #[tokio::test]
 async fn v2_get_market_line_price_history() {
     let case = Case {
-        id: "v2GetMarketLinePriceHistory",
-        name: "client.markets().price_history",
         method: "GET",
         path: "/api/v2/markets/history",
         query: &[
@@ -851,10 +740,8 @@ async fn v2_get_market_line_price_history() {
             ("affiliate_ids", "19,23"),
             ("main_line", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetMarketLinePriceHistory"),
     };
     check(case, |client| async move {
         client
@@ -868,7 +755,7 @@ async fn v2_get_market_line_price_history() {
             .main_line(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -876,8 +763,6 @@ async fn v2_get_market_line_price_history() {
 #[tokio::test]
 async fn v2_get_markets_participants() {
     let case = Case {
-        id: "v2GetMarketsParticipants",
-        name: "client.markets().participants",
         method: "GET",
         path: "/api/v2/markets/participants",
         query: &[
@@ -886,10 +771,8 @@ async fn v2_get_markets_participants() {
             ("participant_ids", "19,23"),
             ("participant_type", "TYPE_RESULT"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetMarketsParticipants"),
     };
     check(case, |client| async move {
         client
@@ -900,7 +783,7 @@ async fn v2_get_markets_participants() {
             .participant_type(ParticipantType::Result)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -908,8 +791,6 @@ async fn v2_get_markets_participants() {
 #[tokio::test]
 async fn v2_get_markets_delta() {
     let case = Case {
-        id: "v2GetMarketsDelta",
-        name: "client.markets().delta",
         method: "GET",
         path: "/api/v2/markets/delta",
         query: &[
@@ -922,10 +803,8 @@ async fn v2_get_markets_delta() {
             ("limit", "25"),
             ("affiliate_visibility_token", "abc123"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetMarketsDelta"),
     };
     check(case, |client| async move {
         client
@@ -940,7 +819,7 @@ async fn v2_get_markets_delta() {
             .affiliate_visibility_token("abc123")
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -948,8 +827,6 @@ async fn v2_get_markets_delta() {
 #[tokio::test]
 async fn v2_get_best_odds() {
     let case = Case {
-        id: "v2GetBestOdds",
-        name: "client.odds().best_line",
         method: "GET",
         path: "/api/v2/odds/best-line",
         query: &[
@@ -967,10 +844,8 @@ async fn v2_get_best_odds() {
             ("limit", "25"),
             ("include_live", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetBestOdds"),
     };
     check(case, |client| async move {
         client
@@ -989,7 +864,7 @@ async fn v2_get_best_odds() {
             .include_live(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -997,8 +872,6 @@ async fn v2_get_best_odds() {
 #[tokio::test]
 async fn v2_get_best_odds_by_event() {
     let case = Case {
-        id: "v2GetBestOddsByEvent",
-        name: "client.odds().best_line_for_event",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/odds/best-line",
         query: &[
@@ -1015,10 +888,8 @@ async fn v2_get_best_odds_by_event() {
             ("limit", "25"),
             ("include_live", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetBestOddsByEvent"),
     };
     check(case, |client| async move {
         client
@@ -1037,7 +908,7 @@ async fn v2_get_best_odds_by_event() {
             .include_live(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1045,8 +916,6 @@ async fn v2_get_best_odds_by_event() {
 #[tokio::test]
 async fn v2_get_best_odds_by_sport_and_date() {
     let case = Case {
-        id: "v2GetBestOddsBySportAndDate",
-        name: "client.odds().best_lines",
         method: "GET",
         path: "/api/v2/sports/4/odds/best-lines/2026-12-06",
         query: &[
@@ -1066,10 +935,8 @@ async fn v2_get_best_odds_by_sport_and_date() {
             ("limit", "25"),
             ("offset", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetBestOddsBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -1091,7 +958,7 @@ async fn v2_get_best_odds_by_sport_and_date() {
             .offset(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1099,8 +966,6 @@ async fn v2_get_best_odds_by_sport_and_date() {
 #[tokio::test]
 async fn v2_get_consensus() {
     let case = Case {
-        id: "v2GetConsensus",
-        name: "client.odds().consensus",
         method: "GET",
         path: "/api/v2/odds/consensus",
         query: &[
@@ -1120,10 +985,8 @@ async fn v2_get_consensus() {
             ("market_participant_id", "25"),
             ("side", "under"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetConsensus"),
     };
     check(case, |client| async move {
         client
@@ -1145,7 +1008,7 @@ async fn v2_get_consensus() {
             .side(TotalSide::Under)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1153,8 +1016,6 @@ async fn v2_get_consensus() {
 #[tokio::test]
 async fn v2_get_consensus_by_event() {
     let case = Case {
-        id: "v2GetConsensusByEvent",
-        name: "client.odds().consensus_for_event",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/odds/consensus",
         query: &[
@@ -1173,10 +1034,8 @@ async fn v2_get_consensus_by_event() {
             ("market_participant_id", "25"),
             ("side", "under"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetConsensusByEvent"),
     };
     check(case, |client| async move {
         client
@@ -1198,7 +1057,7 @@ async fn v2_get_consensus_by_event() {
             .side(TotalSide::Under)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1206,8 +1065,6 @@ async fn v2_get_consensus_by_event() {
 #[tokio::test]
 async fn v2_get_consensus_by_sport_and_date() {
     let case = Case {
-        id: "v2GetConsensusBySportAndDate",
-        name: "client.odds().consensus_by_date",
         method: "GET",
         path: "/api/v2/sports/4/odds/consensus/2026-12-06",
         query: &[
@@ -1229,10 +1086,8 @@ async fn v2_get_consensus_by_sport_and_date() {
             ("sample_limit", "25"),
             ("limit", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetConsensusBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -1257,7 +1112,7 @@ async fn v2_get_consensus_by_sport_and_date() {
             .limit(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1265,8 +1120,6 @@ async fn v2_get_consensus_by_sport_and_date() {
 #[tokio::test]
 async fn v2_get_dislocations() {
     let case = Case {
-        id: "v2GetDislocations",
-        name: "client.odds().dislocations",
         method: "GET",
         path: "/api/v2/odds/dislocations",
         query: &[
@@ -1285,10 +1138,8 @@ async fn v2_get_dislocations() {
             ("min_books", "25"),
             ("limit", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetDislocations"),
     };
     check(case, |client| async move {
         client
@@ -1309,7 +1160,7 @@ async fn v2_get_dislocations() {
             .limit(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1317,8 +1168,6 @@ async fn v2_get_dislocations() {
 #[tokio::test]
 async fn v2_get_event_dislocations() {
     let case = Case {
-        id: "v2GetEventDislocations",
-        name: "client.odds().dislocations_for_event",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/odds/dislocations",
         query: &[
@@ -1336,10 +1185,8 @@ async fn v2_get_event_dislocations() {
             ("min_books", "25"),
             ("limit", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetEventDislocations"),
     };
     check(case, |client| async move {
         client
@@ -1360,7 +1207,7 @@ async fn v2_get_event_dislocations() {
             .limit(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1368,8 +1215,6 @@ async fn v2_get_event_dislocations() {
 #[tokio::test]
 async fn v2_get_dislocations_by_sport_and_date() {
     let case = Case {
-        id: "v2GetDislocationsBySportAndDate",
-        name: "client.odds().dislocations_by_date",
         method: "GET",
         path: "/api/v2/sports/4/odds/dislocations/2026-12-06",
         query: &[
@@ -1389,10 +1234,8 @@ async fn v2_get_dislocations_by_sport_and_date() {
             ("sample_limit", "25"),
             ("limit", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetDislocationsBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -1415,7 +1258,7 @@ async fn v2_get_dislocations_by_sport_and_date() {
             .limit(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1423,18 +1266,14 @@ async fn v2_get_dislocations_by_sport_and_date() {
 #[tokio::test]
 async fn v2_get_odds_sample() {
     let case = Case {
-        id: "v2GetOddsSample",
-        name: "client.odds().sample",
         method: "GET",
         path: "/api/v2/odds/sample",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetOddsSample"),
     };
     check(case, |client| async move {
-        client.odds().sample().send().await.map(support::contract::erase)
+        client.odds().sample().send().await.map(erase)
     })
     .await;
 }
@@ -1442,8 +1281,6 @@ async fn v2_get_odds_sample() {
 #[tokio::test]
 async fn v2_get_steamers() {
     let case = Case {
-        id: "v2GetSteamers",
-        name: "client.odds().steamers",
         method: "GET",
         path: "/api/v2/odds/steamers",
         query: &[
@@ -1455,10 +1292,8 @@ async fn v2_get_steamers() {
             ("affiliate_ids", "19,23"),
             ("limit", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetSteamers"),
     };
     check(case, |client| async move {
         client
@@ -1472,7 +1307,7 @@ async fn v2_get_steamers() {
             .limit(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1480,8 +1315,6 @@ async fn v2_get_steamers() {
 #[tokio::test]
 async fn v2_get_steamers_by_sport_and_date() {
     let case = Case {
-        id: "v2GetSteamersBySportAndDate",
-        name: "client.odds().steamers_by_date",
         method: "GET",
         path: "/api/v2/sports/4/odds/steamers/2026-12-06",
         query: &[
@@ -1491,10 +1324,8 @@ async fn v2_get_steamers_by_sport_and_date() {
             ("affiliate_ids", "19,23"),
             ("limit", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetSteamersBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -1507,7 +1338,7 @@ async fn v2_get_steamers_by_sport_and_date() {
             .limit(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1515,8 +1346,6 @@ async fn v2_get_steamers_by_sport_and_date() {
 #[tokio::test]
 async fn v2_get_outliers() {
     let case = Case {
-        id: "v2GetOutliers",
-        name: "client.odds().outliers",
         method: "GET",
         path: "/api/v2/odds/outliers",
         query: &[
@@ -1538,10 +1367,8 @@ async fn v2_get_outliers() {
             ("sample_limit", "25"),
             ("limit", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetOutliers"),
     };
     check(case, |client| async move {
         client
@@ -1564,7 +1391,7 @@ async fn v2_get_outliers() {
             .limit(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1572,8 +1399,6 @@ async fn v2_get_outliers() {
 #[tokio::test]
 async fn v2_get_outliers_by_sport_and_date() {
     let case = Case {
-        id: "v2GetOutliersBySportAndDate",
-        name: "client.odds().outliers_by_date",
         method: "GET",
         path: "/api/v2/sports/4/odds/outliers/2026-12-06",
         query: &[
@@ -1593,10 +1418,8 @@ async fn v2_get_outliers_by_sport_and_date() {
             ("sample_limit", "25"),
             ("limit", "25"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetOutliersBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -1618,7 +1441,7 @@ async fn v2_get_outliers_by_sport_and_date() {
             .limit(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1626,15 +1449,11 @@ async fn v2_get_outliers_by_sport_and_date() {
 #[tokio::test]
 async fn v2_get_parlay_book() {
     let case = Case {
-        id: "v2GetParlayBook",
-        name: "client.odds().parlay_book",
         method: "POST",
         path: "/api/v2/odds/parlay-book",
         query: &[("affiliate_ids", "19,23")],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: Some("{\"legs\": [{\"event_id\": \"evt-0\", \"market_id\": 1}, {\"event_id\": \"evt-1\", \"market_id\": 1}]}"),
+        answer: fixture("v2GetParlayBook"),
     };
     check(case, |client| async move {
             let body: ParlayBookRequest = serde_json::from_str("{\"legs\": [{\"event_id\": \"evt-0\", \"market_id\": 1}, {\"event_id\": \"evt-1\", \"market_id\": 1}]}").unwrap();
@@ -1642,7 +1461,7 @@ async fn v2_get_parlay_book() {
                 .affiliate_ids([19, 23])
                 .send()
                 .await
-                .map(support::contract::erase)
+                .map(erase)
     })
     .await;
 }
@@ -1650,15 +1469,11 @@ async fn v2_get_parlay_book() {
 #[tokio::test]
 async fn v2_get_best_parlay_book() {
     let case = Case {
-        id: "v2GetBestParlayBook",
-        name: "client.odds().best_parlay_book",
         method: "POST",
         path: "/api/v2/parlays/best-book",
         query: &[("affiliate_ids", "19,23")],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: Some("{\"legs\": [{\"event_id\": \"evt-0\", \"market_id\": 1}, {\"event_id\": \"evt-1\", \"market_id\": 1}]}"),
+        answer: fixture("v2GetBestParlayBook"),
     };
     check(case, |client| async move {
             let body: ParlayBookRequest = serde_json::from_str("{\"legs\": [{\"event_id\": \"evt-0\", \"market_id\": 1}, {\"event_id\": \"evt-1\", \"market_id\": 1}]}").unwrap();
@@ -1666,7 +1481,7 @@ async fn v2_get_best_parlay_book() {
                 .affiliate_ids([19, 23])
                 .send()
                 .await
-                .map(support::contract::erase)
+                .map(erase)
     })
     .await;
 }
@@ -1674,8 +1489,6 @@ async fn v2_get_best_parlay_book() {
 #[tokio::test]
 async fn v2_get_futures_for_sport() {
     let case = Case {
-        id: "v2GetFuturesForSport",
-        name: "client.futures().list",
         method: "GET",
         path: "/api/v2/sports/4/futures",
         query: &[
@@ -1692,10 +1505,8 @@ async fn v2_get_futures_for_sport() {
             ("include_live", "true"),
             ("hide_closed", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetFuturesForSport"),
     };
     check(case, |client| async move {
         client
@@ -1715,7 +1526,7 @@ async fn v2_get_futures_for_sport() {
             .hide_closed(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1723,8 +1534,6 @@ async fn v2_get_futures_for_sport() {
 #[tokio::test]
 async fn v2_get_futures_event_by_id() {
     let case = Case {
-        id: "v2GetFuturesEventByID",
-        name: "client.futures().get",
         method: "GET",
         path: "/api/v2/sports/4/futures/1a8bcd066bbf23306db3403ae621f279",
         query: &[
@@ -1735,10 +1544,8 @@ async fn v2_get_futures_event_by_id() {
             ("include_live", "true"),
             ("hide_closed", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetFuturesEventByID"),
     };
     check(case, |client| async move {
         client
@@ -1752,7 +1559,7 @@ async fn v2_get_futures_event_by_id() {
             .hide_closed(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1760,8 +1567,6 @@ async fn v2_get_futures_event_by_id() {
 #[tokio::test]
 async fn v2_get_promotions() {
     let case = Case {
-        id: "v2GetPromotions",
-        name: "client.promotions().list",
         method: "GET",
         path: "/api/v2/promotions",
         query: &[
@@ -1775,10 +1580,8 @@ async fn v2_get_promotions() {
             ("limit", "25"),
             ("cursor", "abc123"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetPromotions"),
     };
     check(case, |client| async move {
         client
@@ -1795,7 +1598,7 @@ async fn v2_get_promotions() {
             .cursor("abc123")
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1803,18 +1606,14 @@ async fn v2_get_promotions() {
 #[tokio::test]
 async fn v2_get_team_by_id() {
     let case = Case {
-        id: "v2GetTeamByID",
-        name: "client.teams().get",
         method: "GET",
         path: "/api/v2/teams/4/",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetTeamByID"),
     };
     check(case, |client| async move {
-        client.teams().get(4).send().await.map(support::contract::erase)
+        client.teams().get(4).send().await.map(erase)
     })
     .await;
 }
@@ -1822,23 +1621,14 @@ async fn v2_get_team_by_id() {
 #[tokio::test]
 async fn v2_get_players_by_team() {
     let case = Case {
-        id: "v2GetPlayersByTeam",
-        name: "client.teams().players",
         method: "GET",
         path: "/api/v2/teams/4/players",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetPlayersByTeam"),
     };
     check(case, |client| async move {
-        client
-            .teams()
-            .players(4)
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.teams().players(4).send().await.map(erase)
     })
     .await;
 }
@@ -1846,8 +1636,6 @@ async fn v2_get_players_by_team() {
 #[tokio::test]
 async fn v2_get_team_stats() {
     let case = Case {
-        id: "v2GetTeamStats",
-        name: "client.teams().stats",
         method: "GET",
         path: "/api/v2/teams/4/stats",
         query: &[
@@ -1856,10 +1644,8 @@ async fn v2_get_team_stats() {
             ("season_type", "2026"),
             ("stat_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "[]",
         body: None,
+        answer: fixture("v2GetTeamStats"),
     };
     check(case, |client| async move {
         client
@@ -1871,7 +1657,7 @@ async fn v2_get_team_stats() {
             .stat_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1879,8 +1665,6 @@ async fn v2_get_team_stats() {
 #[tokio::test]
 async fn v2_get_player_stats_by_team() {
     let case = Case {
-        id: "v2GetPlayerStatsByTeam",
-        name: "client.teams().player_stats",
         method: "GET",
         path: "/api/v2/teams/4/players/stats",
         query: &[
@@ -1890,10 +1674,8 @@ async fn v2_get_player_stats_by_team() {
             ("season_type", "2026"),
             ("stat_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "[]",
         body: None,
+        answer: fixture("v2GetPlayerStatsByTeam"),
     };
     check(case, |client| async move {
         client
@@ -1906,7 +1688,7 @@ async fn v2_get_player_stats_by_team() {
             .stat_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -1914,18 +1696,14 @@ async fn v2_get_player_stats_by_team() {
 #[tokio::test]
 async fn v2_get_player_by_id() {
     let case = Case {
-        id: "v2GetPlayerByID",
-        name: "client.players().get",
         method: "GET",
         path: "/api/v2/players/4",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetPlayerByID"),
     };
     check(case, |client| async move {
-        client.players().get(4).send().await.map(support::contract::erase)
+        client.players().get(4).send().await.map(erase)
     })
     .await;
 }
@@ -1933,25 +1711,14 @@ async fn v2_get_player_by_id() {
 #[tokio::test]
 async fn v2_get_all_stats() {
     let case = Case {
-        id: "v2GetAllStats",
-        name: "client.stats().list",
         method: "GET",
         path: "/api/v2/stats",
         query: &[("id", "25"), ("sport_id", "25")],
-        keyless: false,
-        has_fixture: true,
-        empty: "[]",
         body: None,
+        answer: fixture("v2GetAllStats"),
     };
     check(case, |client| async move {
-        client
-            .stats()
-            .list()
-            .id(25)
-            .sport_id(25)
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.stats().list().id(25).sport_id(25).send().await.map(erase)
     })
     .await;
 }
@@ -1959,18 +1726,14 @@ async fn v2_get_all_stats() {
 #[tokio::test]
 async fn v2_get_stats_sample() {
     let case = Case {
-        id: "v2GetStatsSample",
-        name: "client.stats().sample",
         method: "GET",
         path: "/api/v2/stats/sample",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetStatsSample"),
     };
     check(case, |client| async move {
-        client.stats().sample().send().await.map(support::contract::erase)
+        client.stats().sample().send().await.map(erase)
     })
     .await;
 }
@@ -1978,15 +1741,11 @@ async fn v2_get_stats_sample() {
 #[tokio::test]
 async fn v2_get_stats_by_event() {
     let case = Case {
-        id: "v2GetStatsByEvent",
-        name: "client.stats().for_event",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/stats",
         query: &[("stats_ids", "19,23"), ("team_id", "25"), ("stat_ids", "19,23")],
-        keyless: false,
-        has_fixture: true,
-        empty: "[]",
         body: None,
+        answer: fixture("v2GetStatsByEvent"),
     };
     check(case, |client| async move {
         client
@@ -1997,7 +1756,7 @@ async fn v2_get_stats_by_event() {
             .stat_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2005,8 +1764,6 @@ async fn v2_get_stats_by_event() {
 #[tokio::test]
 async fn v2_get_player_stats_by_event() {
     let case = Case {
-        id: "v2GetPlayerStatsByEvent",
-        name: "client.stats().players_for_event",
         method: "GET",
         path: "/api/v2/events/1a8bcd066bbf23306db3403ae621f279/players/stats",
         query: &[
@@ -2014,10 +1771,8 @@ async fn v2_get_player_stats_by_event() {
             ("player_ids", "19,23"),
             ("stat_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "[]",
         body: None,
+        answer: fixture("v2GetPlayerStatsByEvent"),
     };
     check(case, |client| async move {
         client
@@ -2028,7 +1783,7 @@ async fn v2_get_player_stats_by_event() {
             .stat_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2036,15 +1791,11 @@ async fn v2_get_player_stats_by_event() {
 #[tokio::test]
 async fn v2_get_affiliates() {
     let case = Case {
-        id: "v2GetAffiliates",
-        name: "client.reference().affiliates",
         method: "GET",
         path: "/api/v2/affiliates",
         query: &[("include", "regions,sports"), ("sport_id", "25")],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetAffiliates"),
     };
     check(case, |client| async move {
         client
@@ -2054,7 +1805,7 @@ async fn v2_get_affiliates() {
             .sport_id(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2062,15 +1813,11 @@ async fn v2_get_affiliates() {
 #[tokio::test]
 async fn v2_get_sportsbooks() {
     let case = Case {
-        id: "v2GetSportsbooks",
-        name: "client.reference().sportsbooks",
         method: "GET",
         path: "/api/v2/sportsbooks",
         query: &[("include", "regions,sports"), ("sport_id", "25")],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetSportsbooks"),
     };
     check(case, |client| async move {
         client
@@ -2080,7 +1827,7 @@ async fn v2_get_sportsbooks() {
             .sport_id(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2088,23 +1835,14 @@ async fn v2_get_sportsbooks() {
 #[tokio::test]
 async fn v2_get_season_types() {
     let case = Case {
-        id: "v2GetSeasonTypes",
-        name: "client.reference().season_types",
         method: "GET",
         path: "/api/v2/season_types",
         query: &[],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetSeasonTypes"),
     };
     check(case, |client| async move {
-        client
-            .reference()
-            .season_types()
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.reference().season_types().send().await.map(erase)
     })
     .await;
 }
@@ -2112,15 +1850,11 @@ async fn v2_get_season_types() {
 #[tokio::test]
 async fn v2_get_public_odds() {
     let case = Case {
-        id: "v2GetPublicOdds",
-        name: "client.public().odds",
         method: "GET",
         path: "/api/v2/public/odds/4",
         query: &[("odds_format", "probability")],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetPublicOdds"),
     };
     check(case, |client| async move {
         client
@@ -2129,7 +1863,7 @@ async fn v2_get_public_odds() {
             .odds_format(OddsFormat::Probability)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2137,15 +1871,11 @@ async fn v2_get_public_odds() {
 #[tokio::test]
 async fn v2_get_public_schedule() {
     let case = Case {
-        id: "v2GetPublicSchedule",
-        name: "client.public().schedule",
         method: "GET",
         path: "/api/v2/public/schedule/4",
         query: &[("odds_format", "probability")],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetPublicSchedule"),
     };
     check(case, |client| async move {
         client
@@ -2154,7 +1884,7 @@ async fn v2_get_public_schedule() {
             .odds_format(OddsFormat::Probability)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2162,15 +1892,11 @@ async fn v2_get_public_schedule() {
 #[tokio::test]
 async fn v2_get_public_schedule_event() {
     let case = Case {
-        id: "v2GetPublicScheduleEvent",
-        name: "client.public().schedule_event",
         method: "GET",
         path: "/api/v2/public/schedule/4/events/1a8bcd066bbf23306db3403ae621f279",
         query: &[("odds_format", "probability")],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetPublicScheduleEvent"),
     };
     check(case, |client| async move {
         client
@@ -2179,7 +1905,7 @@ async fn v2_get_public_schedule_event() {
             .odds_format(OddsFormat::Probability)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2187,15 +1913,11 @@ async fn v2_get_public_schedule_event() {
 #[tokio::test]
 async fn v2_get_public_tournament() {
     let case = Case {
-        id: "v2GetPublicTournament",
-        name: "client.public().tournament",
         method: "GET",
         path: "/api/v2/public/tournament/fifa",
         query: &[("odds_format", "probability")],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v2GetPublicTournament"),
     };
     check(case, |client| async move {
         client
@@ -2204,7 +1926,7 @@ async fn v2_get_public_tournament() {
             .odds_format(OddsFormat::Probability)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2212,24 +1934,14 @@ async fn v2_get_public_tournament() {
 #[tokio::test]
 async fn v1_get_sports() {
     let case = Case {
-        id: "v1GetSports",
-        name: "client.v1().sports().list",
         method: "GET",
         path: "/api/v1/sports",
         query: &[],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetSports"),
     };
     check(case, |client| async move {
-        client
-            .v1()
-            .sports()
-            .list()
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.v1().sports().list().send().await.map(erase)
     })
     .await;
 }
@@ -2237,8 +1949,6 @@ async fn v1_get_sports() {
 #[tokio::test]
 async fn v1_get_dates_by_sport() {
     let case = Case {
-        id: "v1GetDatesBySport",
-        name: "client.v1().sports().dates",
         method: "GET",
         path: "/api/v1/sports/4/dates",
         query: &[
@@ -2246,10 +1956,8 @@ async fn v1_get_dates_by_sport() {
             ("format", "epoch"),
             ("exclude_canceled", "true"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetDatesBySport"),
     };
     check(case, |client| async move {
         client
@@ -2261,7 +1969,7 @@ async fn v1_get_dates_by_sport() {
             .exclude_canceled(true)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2269,24 +1977,14 @@ async fn v1_get_dates_by_sport() {
 #[tokio::test]
 async fn v1_get_teams_by_sport() {
     let case = Case {
-        id: "v1GetTeamsBySport",
-        name: "client.v1().sports().teams",
         method: "GET",
         path: "/api/v1/sports/4/teams",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetTeamsBySport"),
     };
     check(case, |client| async move {
-        client
-            .v1()
-            .sports()
-            .teams(4)
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.v1().sports().teams(4).send().await.map(erase)
     })
     .await;
 }
@@ -2294,24 +1992,14 @@ async fn v1_get_teams_by_sport() {
 #[tokio::test]
 async fn v1_get_divisions_by_sport() {
     let case = Case {
-        id: "v1GetDivisionsBySport",
-        name: "client.v1().sports().divisions",
         method: "GET",
         path: "/api/v1/sports/4/divisions",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetDivisionsBySport"),
     };
     check(case, |client| async move {
-        client
-            .v1()
-            .sports()
-            .divisions(4)
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.v1().sports().divisions(4).send().await.map(erase)
     })
     .await;
 }
@@ -2319,24 +2007,14 @@ async fn v1_get_divisions_by_sport() {
 #[tokio::test]
 async fn v1_get_conferences_by_sport() {
     let case = Case {
-        id: "v1GetConferencesBySport",
-        name: "client.v1().sports().conferences",
         method: "GET",
         path: "/api/v1/sports/4/conferences",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetConferencesBySport"),
     };
     check(case, |client| async move {
-        client
-            .v1()
-            .sports()
-            .conferences(4)
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.v1().sports().conferences(4).send().await.map(erase)
     })
     .await;
 }
@@ -2344,8 +2022,6 @@ async fn v1_get_conferences_by_sport() {
 #[tokio::test]
 async fn v1_get_schedule_by_sport() {
     let case = Case {
-        id: "v1GetScheduleBySport",
-        name: "client.v1().sports().schedule",
         method: "GET",
         path: "/api/v1/sports/4/schedule",
         query: &[
@@ -2360,10 +2036,8 @@ async fn v1_get_schedule_by_sport() {
             ("division_id", "25"),
             ("include", "teams"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetScheduleBySport"),
     };
     check(case, |client| async move {
         client
@@ -2382,7 +2056,7 @@ async fn v1_get_schedule_by_sport() {
             .include([ScheduleInclude::Teams])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2390,8 +2064,6 @@ async fn v1_get_schedule_by_sport() {
 #[tokio::test]
 async fn v1_get_events_by_sport_and_date() {
     let case = Case {
-        id: "v1GetEventsBySportAndDate",
-        name: "client.v1().events().list",
         method: "GET",
         path: "/api/v1/sports/4/events/2026-12-06",
         query: &[
@@ -2406,10 +2078,8 @@ async fn v1_get_events_by_sport_and_date() {
             ("include", "teams"),
             ("market_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetEventsBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -2427,7 +2097,7 @@ async fn v1_get_events_by_sport_and_date() {
             .market_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2435,8 +2105,6 @@ async fn v1_get_events_by_sport_and_date() {
 #[tokio::test]
 async fn v1_get_event_by_id() {
     let case = Case {
-        id: "v1GetEventByID",
-        name: "client.v1().events().get",
         method: "GET",
         path: "/api/v1/events/1a8bcd066bbf23306db3403ae621f279",
         query: &[
@@ -2446,10 +2114,8 @@ async fn v1_get_event_by_id() {
             ("include", "teams"),
             ("market_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetEventByID"),
     };
     check(case, |client| async move {
         client
@@ -2462,7 +2128,7 @@ async fn v1_get_event_by_id() {
             .market_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2470,8 +2136,6 @@ async fn v1_get_event_by_id() {
 #[tokio::test]
 async fn v1_get_by_line_id() {
     let case = Case {
-        id: "v1GetByLineID",
-        name: "client.v1().events().get_by_line",
         method: "GET",
         path: "/api/v1/events/1a8bcd066bbf23306db3403ae621f279/lines/19689726",
         query: &[
@@ -2480,10 +2144,8 @@ async fn v1_get_by_line_id() {
             ("include", "teams"),
             ("market_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetByLineID"),
     };
     check(case, |client| async move {
         client
@@ -2495,7 +2157,7 @@ async fn v1_get_by_line_id() {
             .market_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2503,8 +2165,6 @@ async fn v1_get_by_line_id() {
 #[tokio::test]
 async fn v1_get_openers_by_sport_and_date() {
     let case = Case {
-        id: "v1GetOpenersBySportAndDate",
-        name: "client.v1().events().openers",
         method: "GET",
         path: "/api/v1/sports/4/openers/2026-12-06",
         query: &[
@@ -2519,10 +2179,8 @@ async fn v1_get_openers_by_sport_and_date() {
             ("include", "teams"),
             ("market_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetOpenersBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -2540,7 +2198,7 @@ async fn v1_get_openers_by_sport_and_date() {
             .market_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2548,8 +2206,6 @@ async fn v1_get_openers_by_sport_and_date() {
 #[tokio::test]
 async fn v1_get_closing_by_sport_and_date() {
     let case = Case {
-        id: "v1GetClosingBySportAndDate",
-        name: "client.v1().events().closing",
         method: "GET",
         path: "/api/v1/sports/4/closing/2026-12-06",
         query: &[
@@ -2564,10 +2220,8 @@ async fn v1_get_closing_by_sport_and_date() {
             ("include", "teams"),
             ("market_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetClosingBySportAndDate"),
     };
     check(case, |client| async move {
         client
@@ -2585,7 +2239,7 @@ async fn v1_get_closing_by_sport_and_date() {
             .market_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2593,8 +2247,6 @@ async fn v1_get_closing_by_sport_and_date() {
 #[tokio::test]
 async fn v1_get_delta() {
     let case = Case {
-        id: "v1GetDelta",
-        name: "client.v1().events().delta",
         method: "GET",
         path: "/api/v1/delta",
         query: &[
@@ -2606,10 +2258,8 @@ async fn v1_get_delta() {
             ("include", "teams"),
             ("affiliate_visibility_token", "abc123"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetDelta"),
     };
     check(case, |client| async move {
         client
@@ -2623,7 +2273,7 @@ async fn v1_get_delta() {
             .affiliate_visibility_token("abc123")
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2631,8 +2281,6 @@ async fn v1_get_delta() {
 #[tokio::test]
 async fn v1_get_delta_v2() {
     let case = Case {
-        id: "v1GetDeltaV2",
-        name: "client.v1().events().delta_v2",
         method: "GET",
         path: "/api/v1/deltaV2",
         query: &[
@@ -2642,10 +2290,8 @@ async fn v1_get_delta_v2() {
             ("affiliate_ids", "19,23"),
             ("affiliate_visibility_token", "abc123"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetDeltaV2"),
     };
     check(case, |client| async move {
         client
@@ -2658,7 +2304,7 @@ async fn v1_get_delta_v2() {
             .affiliate_visibility_token("abc123")
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2666,8 +2312,6 @@ async fn v1_get_delta_v2() {
 #[tokio::test]
 async fn v1_get_best_line_multi() {
     let case = Case {
-        id: "v1GetBestLineMulti",
-        name: "client.v1().lines().best",
         method: "GET",
         path: "/api/v1/lines/best",
         query: &[
@@ -2676,10 +2320,8 @@ async fn v1_get_best_line_multi() {
             ("period", "period_live_fourth_period"),
             ("affiliate_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetBestLineMulti"),
     };
     check(case, |client| async move {
         client
@@ -2691,7 +2333,7 @@ async fn v1_get_best_line_multi() {
             .affiliate_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2699,8 +2341,6 @@ async fn v1_get_best_line_multi() {
 #[tokio::test]
 async fn v1_get_moneylines() {
     let case = Case {
-        id: "v1GetMoneylines",
-        name: "client.v1().lines().moneyline",
         method: "GET",
         path: "/api/v1/lines/19689726/moneyline",
         query: &[
@@ -2708,10 +2348,8 @@ async fn v1_get_moneylines() {
             ("include", "all_periods"),
             ("affiliate_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetMoneylines"),
     };
     check(case, |client| async move {
         client
@@ -2723,7 +2361,7 @@ async fn v1_get_moneylines() {
             .affiliate_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2731,8 +2369,6 @@ async fn v1_get_moneylines() {
 #[tokio::test]
 async fn v1_get_spreads() {
     let case = Case {
-        id: "v1GetSpreads",
-        name: "client.v1().lines().spread",
         method: "GET",
         path: "/api/v1/lines/19689726/spread",
         query: &[
@@ -2740,10 +2376,8 @@ async fn v1_get_spreads() {
             ("include", "all_periods"),
             ("affiliate_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetSpreads"),
     };
     check(case, |client| async move {
         client
@@ -2755,7 +2389,7 @@ async fn v1_get_spreads() {
             .affiliate_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2763,8 +2397,6 @@ async fn v1_get_spreads() {
 #[tokio::test]
 async fn v1_get_totals() {
     let case = Case {
-        id: "v1GetTotals",
-        name: "client.v1().lines().total",
         method: "GET",
         path: "/api/v1/lines/19689726/total",
         query: &[
@@ -2772,10 +2404,8 @@ async fn v1_get_totals() {
             ("include", "all_periods"),
             ("affiliate_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetTotals"),
     };
     check(case, |client| async move {
         client
@@ -2787,7 +2417,7 @@ async fn v1_get_totals() {
             .affiliate_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2795,8 +2425,6 @@ async fn v1_get_totals() {
 #[tokio::test]
 async fn v1_get_team_totals() {
     let case = Case {
-        id: "v1GetTeamTotals",
-        name: "client.v1().lines().team_total",
         method: "GET",
         path: "/api/v1/lines/19689726/team_total",
         query: &[
@@ -2804,10 +2432,8 @@ async fn v1_get_team_totals() {
             ("include", "all_periods"),
             ("affiliate_ids", "19,23"),
         ],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetTeamTotals"),
     };
     check(case, |client| async move {
         client
@@ -2819,7 +2445,7 @@ async fn v1_get_team_totals() {
             .affiliate_ids([19, 23])
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2827,15 +2453,11 @@ async fn v1_get_team_totals() {
 #[tokio::test]
 async fn v1_get_affiliates() {
     let case = Case {
-        id: "v1GetAffiliates",
-        name: "client.v1().reference().affiliates",
         method: "GET",
         path: "/api/v1/affiliates",
         query: &[("include", "regions,sports"), ("sport_id", "25")],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetAffiliates"),
     };
     check(case, |client| async move {
         client
@@ -2846,7 +2468,7 @@ async fn v1_get_affiliates() {
             .sport_id(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2854,15 +2476,11 @@ async fn v1_get_affiliates() {
 #[tokio::test]
 async fn v1_get_sportsbooks() {
     let case = Case {
-        id: "v1GetSportsbooks",
-        name: "client.v1().reference().sportsbooks",
         method: "GET",
         path: "/api/v1/sportsbooks",
         query: &[("include", "regions,sports"), ("sport_id", "25")],
-        keyless: true,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetSportsbooks"),
     };
     check(case, |client| async move {
         client
@@ -2873,7 +2491,7 @@ async fn v1_get_sportsbooks() {
             .sport_id(25)
             .send()
             .await
-            .map(support::contract::erase)
+            .map(erase)
     })
     .await;
 }
@@ -2881,24 +2499,14 @@ async fn v1_get_sportsbooks() {
 #[tokio::test]
 async fn v1_get_season_types() {
     let case = Case {
-        id: "v1GetSeasonTypes",
-        name: "client.v1().reference().season_types",
         method: "GET",
         path: "/api/v1/season_types",
         query: &[],
-        keyless: false,
-        has_fixture: true,
-        empty: "{}",
         body: None,
+        answer: fixture("v1GetSeasonTypes"),
     };
     check(case, |client| async move {
-        client
-            .v1()
-            .reference()
-            .season_types()
-            .send()
-            .await
-            .map(support::contract::erase)
+        client.v1().reference().season_types().send().await.map(erase)
     })
     .await;
 }

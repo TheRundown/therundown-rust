@@ -36,7 +36,7 @@ The default test suite uses fixtures and local HTTP and WebSocket servers. It ne
 The live smoke test and the examples call the real API. They read data and use a small number of data points. The stream checks need a plan with WebSocket access and open one connection at a time.
 
 ```sh
-THERUNDOWN_API_KEY=... cargo test --test smoke -- --ignored --nocapture
+THERUNDOWN_API_KEY=... cargo test --test smoke -- --ignored
 THERUNDOWN_API_KEY=... cargo run --example quickstart
 ```
 

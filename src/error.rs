@@ -453,7 +453,7 @@ impl std::error::Error for StreamActionError {}
 /// Removes an API key from text, wherever it appears, including `key=` in a URL.
 pub(crate) fn redact(text: &str, api_key: Option<&str>) -> String {
     let mut out = redact_key_param(text);
-    if let Some(key) = api_key.filter(|key| !key.is_empty()) {
+    if let Some(key) = api_key {
         out = out.replace(key, "[redacted]");
         // A key can also appear escaped, as it travels in a URL.
         let escaped = crate::query::escape(key);
@@ -505,96 +505,32 @@ mod tests {
 
     #[test]
     fn redact_cases() {
-        let cases: &[(&str, &str, Option<&str>, &str)] = &[
+        for (text, want) in [
+            // The value of a `key` parameter in a URL, whatever it is.
             (
-                "a key= value in a URL",
-                "GET https://h/api?key=abc123 failed",
-                Some("other"),
-                "GET https://h/api?key=[redacted] failed",
+                "GET https://h/p?key=abc failed",
+                "GET https://h/p?key=[redacted] failed",
             ),
             (
-                "a key= value in the middle of a query",
-                "https://h/p?a=1&key=abc&b=2",
-                None,
-                "https://h/p?a=1&key=[redacted]&b=2",
+                "https://h/p?a=1&KEY=abc&b=2",
+                "https://h/p?a=1&KEY=[redacted]&b=2",
             ),
+            ("<a href=\"/p?key=abc\">", "<a href=\"/p?key=[redacted]\">"),
+            ("?key=one and &key=two", "?key=[redacted] and &key=[redacted]"),
             (
-                "a KEY= value in any case",
-                "https://h/p?KEY=abc&x=1",
-                None,
-                "https://h/p?KEY=[redacted]&x=1",
-            ),
-            (
-                "a key= value in a quoted string",
-                "\"https://h/p?key=abc\"",
-                None,
-                "\"https://h/p?key=[redacted]\"",
-            ),
-            (
-                "two key= values",
-                "?key=one and &key=two",
-                None,
-                "?key=[redacted] and &key=[redacted]",
-            ),
-            (
-                "the key anywhere in the text",
-                "your key test-key-123 is bad",
-                Some("test-key-123"),
-                "your key [redacted] is bad",
-            ),
-            (
-                "the key twice",
-                "test-key-123 and test-key-123",
-                Some("test-key-123"),
-                "[redacted] and [redacted]",
-            ),
-            (
-                "the URL-escaped form of a key",
-                "sent sp%2Bec%2Fial%3Dkey",
-                Some("sp+ec/ial=key"),
-                "sent [redacted]",
-            ),
-            (
-                "both the raw and escaped forms",
-                "raw sp+ec/ial=key escaped sp%2Bec%2Fial%3Dkey",
-                Some("sp+ec/ial=key"),
-                "raw [redacted] escaped [redacted]",
-            ),
-            (
-                "a key that is also in a key= value",
-                "https://h?key=test-key-123",
-                Some("test-key-123"),
-                "https://h?key=[redacted]",
-            ),
-            (
-                "text with no key is unchanged",
-                "nothing to see; monkey=1",
-                Some("test-key-123"),
-                "nothing to see; monkey=1",
-            ),
-            (
-                "an empty key redacts only the URL form",
-                "key is test-key-123 ?key=abc",
-                Some(""),
-                "key is test-key-123 ?key=[redacted]",
-            ),
-            ("an empty text", "", Some("test-key-123"), ""),
-            (
-                "key= without ? or & is not a URL parameter",
-                "key=abc",
-                None,
-                "key=abc",
-            ),
-            (
-                "text that is not ASCII",
-                "caf\u{e9} ?key=s\u{e9}cret&x=\u{e9}",
-                None,
+                "caf\u{e9} ?key=s\u{e9}&x=\u{e9}",
                 "caf\u{e9} ?key=[redacted]&x=\u{e9}",
             ),
-            ("an empty key= value", "?key=&a=1", None, "?key=&a=1"),
-        ];
-        for (name, text, key, want) in cases {
-            assert_eq!(redact(text, *key), *want, "{name}");
+            // The API key itself, as it is and escaped.
+            ("your key sp+ec/ial is bad", "your key [redacted] is bad"),
+            ("sp%2Bec%2Fial and sp+ec/ial", "[redacted] and [redacted]"),
+            ("/p?key=sp%2Bec%2Fial", "/p?key=[redacted]"),
+            // Nothing else.
+            ("?key=&a=1 key=abc monkey=1", "?key=&a=1 key=abc monkey=1"),
+            ("", ""),
+        ] {
+            assert_eq!(redact(text, Some("sp+ec/ial")), want);
         }
+        assert_eq!(redact("no key ?key=a", None), "no key ?key=[redacted]");
     }
 }

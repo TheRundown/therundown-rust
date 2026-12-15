@@ -695,7 +695,7 @@ def literal(p: Param, value: Any) -> str:
 
 def emit_contract_test(api: Api) -> str:
     out = [HEADER, "//! One sample call for every operation, with the exact request it must produce. The checks\n//! are in `tests/support/contract.rs`.\n\n"]
-    out.append("#![allow(clippy::needless_update)]\n\nmod support;\n\nuse support::contract::{check, Case};\n")
+    out.append("mod support;\n\nuse support::contract::{check, erase, fixture, Case};\n")
     uses: set = set()
     cases: List[str] = []
     for op in api.operations:
@@ -718,15 +718,14 @@ def emit_contract_test(api: Api) -> str:
             chain += f"\n                .{ident(p.name)}({literal(p, by_name[p.name]['value'])})"
         query = ", ".join(f"({rust_string(n)}, {rust_string(v)})" for n, v in row["expectedQuery"])
         empty = {"ref": "{}", "array": "[]", "map": "{}"}[op.response.kind]
+        answer = f"fixture({rust_string(op.id)})" if op.example is not None else f"{rust_string(empty)}.into()"
         body = f"Some({rust_string(json.dumps(row['body'], sort_keys=True))})" if op.body is not None else "None"
-        test = snake(op.id)
         cases.append(
-            f"#[tokio::test]\nasync fn {test}() {{\n"
-            f"    let case = Case {{\n        id: {rust_string(op.id)},\n        name: {rust_string(accessor(op))},\n        method: {rust_string(op.http_method)},\n"
-            f"        path: {rust_string(row['expectedPath'])},\n        query: &[{query}],\n        keyless: {'true' if op.keyless else 'false'},\n"
-            f"        has_fixture: {'true' if op.example is not None else 'false'},\n        empty: {rust_string(empty)},\n        body: {body},\n    }};\n"
+            f"#[tokio::test]\nasync fn {snake(op.id)}() {{\n"
+            f"    let case = Case {{\n        method: {rust_string(op.http_method)},\n        path: {rust_string(row['expectedPath'])},\n"
+            f"        query: &[{query}],\n        body: {body},\n        answer: {answer},\n    }};\n"
             f"    check(case, |client| async move {{\n{pre}"
-            f"            client{chain}\n                .send()\n                .await\n                .map(support::contract::erase)\n    }})\n    .await;\n}}\n\n"
+            f"            client{chain}\n                .send()\n                .await\n                .map(erase)\n    }})\n    .await;\n}}\n\n"
         )
     enums = sorted(n for n in uses if n in ENUM_NAMES)
     models = sorted(n for n in uses if n in MODEL_NAMES)
