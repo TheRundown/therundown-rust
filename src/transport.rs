@@ -308,10 +308,12 @@ pub(crate) fn api_error(mut meta: ResponseMeta, method: &str, path: &str, key: O
 fn redact_headers(headers: &mut HeaderMap, key: Option<&str>) {
     let Some(key) = key else { return };
     for value in headers.values_mut() {
-        let Ok(text) = value.to_str() else { continue };
-        let safe = redact(text, Some(key));
+        // Bytes, because `to_str` and `from_str` refuse a value with any non-ASCII character.
+        let text = String::from_utf8_lossy(value.as_bytes());
+        let safe = redact(&text, Some(key));
         if safe != text {
-            *value = HeaderValue::from_str(&safe).unwrap_or_else(|_| HeaderValue::from_static("[redacted]"));
+            *value = HeaderValue::from_bytes(safe.as_bytes())
+                .unwrap_or_else(|_| HeaderValue::from_static("[redacted]"));
         }
     }
 }

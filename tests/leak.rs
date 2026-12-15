@@ -319,7 +319,8 @@ async fn redirect_echoing_the_url(key: &str) -> Vec<String> {
     let server = TestServer::start(|seen, _| {
         Reply::status(302).header(
             "Location",
-            format!("https://elsewhere.example.com/login?next={}", echo(seen)),
+            // A raw non-ASCII byte is legal in a header and must not stop the key's removal.
+            format!("https://elsewhere.example.com/login/café?next={}", echo(seen)),
         )
     })
     .await;
@@ -332,8 +333,13 @@ async fn redirect_echoing_the_url(key: &str) -> Vec<String> {
     problems.extend(error_problems(key, &err));
     if let Some(meta) = error_meta(&err) {
         problems.extend(response_problems(key, meta, true));
-        let location = meta.header("location").unwrap_or("");
-        if !location.starts_with("https://elsewhere.example.com/login") {
+        let location = meta
+            .headers()
+            .get("location")
+            .map(|value| value.as_bytes())
+            .unwrap_or_default();
+        let location = String::from_utf8_lossy(location);
+        if !location.starts_with("https://elsewhere.example.com/login/café?next=") {
             problems.push(format!(
                 "Location = {location:?}: the rest of the header should survive"
             ));
