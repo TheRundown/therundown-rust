@@ -12,6 +12,7 @@ All notable changes to this crate are recorded in this file. The format follows 
 ### Changed
 
 - Public odds, schedule and tournament events now use the shared `Score`, `Schedule` and `TeamNormalized` types. The shorter duplicate models (`PublicOddsScore`, `PublicOddsTeam`, `PublicScheduleUpcomingEventSchedule` and the other public copies) are gone, because those fields are in the OpenAPI description.
+- The `Debug` form of `ResponseMeta` counts the response headers instead of printing them, so an error that `main` returns prints in about 430 characters instead of 1,500. `headers()` still returns them.
 
 ## 1.0.0 - 2026-12-06
 

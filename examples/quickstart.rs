@@ -4,6 +4,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use therundown::Client;
 
+const OFFSET: i64 = 300; // minutes behind UTC: US Eastern standard time
+
 #[tokio::main]
 async fn main() -> therundown::Result<()> {
     let client = Client::new()?; // reads THERUNDOWN_API_KEY
@@ -12,6 +14,7 @@ async fn main() -> therundown::Result<()> {
     let response = client
         .events()
         .list(4, today())
+        .offset(OFFSET)
         .market_ids([1, 2, 3])
         .affiliate_ids([19, 23])
         .main_line(true)
@@ -56,13 +59,10 @@ async fn main() -> therundown::Result<()> {
     Ok(())
 }
 
+/// Today's date at that offset, as YYYY-MM-DD.
 fn today() -> String {
-    let days = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64
-        / 86_400;
-    let z = days + 719_468;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let z = (now.as_secs() as i64 - OFFSET * 60) / 86_400 + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;

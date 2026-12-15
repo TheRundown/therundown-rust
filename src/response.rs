@@ -51,13 +51,13 @@ pub struct ResponseMeta {
     pub(crate) retries: u32,
 }
 
-// The body is left out of the `Debug` form. It can be large, and with the key sent in the URL
-// a body can echo it. `body()` returns it.
+// The `Debug` form counts the headers and the body instead of printing them: they are long, and
+// `main` prints an error in this form. `headers()` and `body()` return them.
 impl std::fmt::Debug for ResponseMeta {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ResponseMeta")
             .field("status", &self.status)
-            .field("headers", &self.headers)
+            .field("headers", &self.headers.len())
             .field("body", &format_args!("{} bytes", self.body.len()))
             .field("retries", &self.retries)
             .finish()
