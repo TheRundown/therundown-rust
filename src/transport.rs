@@ -227,16 +227,21 @@ fn request_headers(config: &Config, options: &CallOptions, has_body: bool) -> Re
     }
     headers.remove(KEY_HEADER);
     if let (Some(key), false) = (config.api_key.as_deref(), config.query_auth) {
-        // The key was checked when the client was built, so it is a valid header value.
-        let mut value = HeaderValue::from_str(key)
-            .map_err(|_| Error::invalid("the API key cannot be sent in a header"))?;
-        value.set_sensitive(true);
-        headers.insert(HeaderName::from_static(KEY_HEADER), value);
+        headers.insert(HeaderName::from_static(KEY_HEADER), key_header(key)?);
     }
     if has_body {
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     }
     Ok(headers)
+}
+
+/// The key as a header value that debug output hides.
+pub(crate) fn key_header(key: &str) -> Result<HeaderValue> {
+    // The key was checked when the client was built, so it is a valid header value.
+    let mut value =
+        HeaderValue::from_str(key).map_err(|_| Error::invalid("the API key cannot be sent in a header"))?;
+    value.set_sensitive(true);
+    Ok(value)
 }
 
 /// Sends the request once. A response with an error status becomes an [`ApiError`].
@@ -265,14 +270,11 @@ async fn attempt_once(
         .await
         .map_err(|err| connection_error(err, timeout, key))?;
     let status = response.status().as_u16();
-    let mut headers = response.headers().clone();
+    let headers = response.headers().clone();
     let body = response
         .bytes()
         .await
         .map_err(|err| connection_error(err, timeout, key))?;
-
-    // With the key in the URL, a header such as Location could repeat it.
-    redact_headers(&mut headers, key);
     let mut meta = ResponseMeta {
         status,
         headers,
@@ -280,22 +282,30 @@ async fn attempt_once(
         retries,
     };
     if (200..300).contains(&status) {
+        redact_headers(&mut meta.headers, key);
         return Ok(meta);
     }
-    // An error page from a proxy can echo the request URL, so the key is removed first.
-    if let Some(key) = key {
+    Err(api_error(meta, op.method, &op.path, key).into())
+}
+
+/// The error for an answer that is not a success. An error page from a proxy can echo the
+/// request URL, so the key is removed from the headers, the body and the message.
+pub(crate) fn api_error(mut meta: ResponseMeta, method: &str, path: &str, key: Option<&str>) -> ApiError {
+    redact_headers(&mut meta.headers, key);
+    if key.is_some() {
         let text = String::from_utf8_lossy(&meta.body);
-        let safe = redact(&text, Some(key));
+        let safe = redact(&text, key);
         if safe != text {
             meta.body = Bytes::from(safe);
         }
     }
-    let mut err = ApiError::from_response(meta, op.method, &op.path);
+    let mut err = ApiError::from_response(meta, method, path);
     err.message = redact(&err.message, key);
-    Err(err.into())
+    err
 }
 
-pub(crate) fn redact_headers(headers: &mut HeaderMap, key: Option<&str>) {
+/// Removes the key from the headers. With the key in the URL, one such as Location could repeat it.
+fn redact_headers(headers: &mut HeaderMap, key: Option<&str>) {
     let Some(key) = key else { return };
     for value in headers.values_mut() {
         let Ok(text) = value.to_str() else { continue };

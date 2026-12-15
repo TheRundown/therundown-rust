@@ -590,6 +590,14 @@ impl Registration {
         }
     }
 
+    /// Moves the play cursor of an event forward, never back.
+    fn advance(&mut self, event: &str, sequence: i64) {
+        let known = self.play_cursors.get(event).copied().unwrap_or(0);
+        if !event.is_empty() && sequence > known {
+            self.play_cursors.insert(event.to_string(), sequence);
+        }
+    }
+
     /// The subscribe frame for this subscription. After a reconnect a plays subscription
     /// resumes from the last play of every event, when it knows one for each.
     fn subscribe_frame(&mut self, after_reconnect: bool) -> String {
@@ -653,7 +661,7 @@ struct Abandon<'a> {
 impl Drop for Abandon<'_> {
     fn drop(&mut self) {
         if self.armed {
-            self.mux.discard(self.id);
+            self.mux.unsubscribe(self.id);
         }
     }
 }
@@ -766,15 +774,6 @@ impl Mux {
         }
     }
 
-    /// Takes back a subscription whose `subscribe` future was dropped, answered or not.
-    fn discard(&self, id: &str) {
-        let mut registry = lock(&self.registry);
-        if registry.remove(id).is_some() {
-            self.shared
-                .send_now(json!({ "action": "unsubscribe", "id": id }).to_string());
-        }
-    }
-
     fn unsubscribe(&self, id: &str) {
         let mut registry = lock(&self.registry);
         let Some(mut registration) = registry.remove(id) else {
@@ -854,11 +853,7 @@ impl Hooks for Mux {
                         }
                         if let StreamMessage::PlayDelta(play) = message {
                             let event = play.data.event_id.as_deref().unwrap_or("");
-                            let sequence = play.data.sequence.unwrap_or(0);
-                            let known = registration.play_cursors.get(event).copied().unwrap_or(0);
-                            if !event.is_empty() && sequence > known {
-                                registration.play_cursors.insert(event.to_string(), sequence);
-                            }
+                            registration.advance(event, play.data.sequence.unwrap_or(0));
                         }
                     }
                 }
@@ -895,10 +890,7 @@ impl Hooks for Mux {
                         (registry.subscriptions.get_mut(id), &head.cursors)
                     {
                         for (event, sequence) in cursors {
-                            let known = registration.play_cursors.get(event).copied().unwrap_or(0);
-                            if *sequence > known {
-                                registration.play_cursors.insert(event.clone(), *sequence);
-                            }
+                            registration.advance(event, *sequence);
                         }
                     }
                 }

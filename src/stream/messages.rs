@@ -125,6 +125,16 @@ macro_rules! envelope_message {
             pub data: $data,
             pub(crate) raw: Raw,
         }
+
+        impl $name {
+            fn build(head: &FrameHead, raw: Raw) -> Result<Self, serde_json::Error> {
+                Ok(Self {
+                    meta: head.meta(),
+                    data: payload(head.data.as_deref())?,
+                    raw,
+                })
+            }
+        }
     };
 }
 
@@ -230,6 +240,21 @@ macro_rules! snapshot_frame {
             #[doc = $what]
             pub data: $data,
             pub(crate) raw: Raw,
+        }
+
+        impl $name {
+            fn build(head: &mut FrameHead, raw: Raw) -> Result<Self, serde_json::Error> {
+                Ok(Self {
+                    id: head.id().to_string(),
+                    sequence: head.sequence.unwrap_or(0),
+                    channel: head.channel.clone().unwrap_or_default(),
+                    delta_last_id: head.delta_last_id(),
+                    scope: head.scope.take().unwrap_or_default(),
+                    $($extra: head.$extra,)?
+                    data: payload(head.data.as_deref())?,
+                    raw,
+                })
+            }
         }
     };
 }
@@ -350,6 +375,20 @@ macro_rules! delta_frame {
             pub data: $data,
             pub(crate) raw: Raw,
         }
+
+        impl $name {
+            fn build(head: &FrameHead, update: Update, raw: Raw) -> Result<Self, serde_json::Error> {
+                Ok(Self {
+                    id: head.id().to_string(),
+                    sequence: head.sequence.unwrap_or(0),
+                    sub_sequence: head.sub_sequence.unwrap_or(0),
+                    delta_last_id: head.delta_last_id(),
+                    meta: update.meta,
+                    data: payload(update.data.as_deref())?,
+                    raw,
+                })
+            }
+        }
     };
 }
 
@@ -391,40 +430,50 @@ pub struct UnknownFrame {
 }
 
 macro_rules! raw_text {
-    ($($name:ident),* $(,)?) => {$(
-        impl $name {
+    ($($variant:ident($name:ident)),* $(,)?) => {
+        $(impl $name {
             /// The message exactly as the server sent it: for a field this version of the crate
             /// does not know, or to pass the message on unchanged.
             pub fn raw(&self) -> &str {
                 self.raw.as_str()
             }
+        })*
+
+        impl StreamMessage {
+            /// The message exactly as the server sent it: for a field this version of the crate
+            /// does not know, or to pass the message on unchanged.
+            pub fn raw(&self) -> &str {
+                match self {
+                    $(StreamMessage::$variant(message) => message.raw(),)*
+                }
+            }
         }
-    )*};
+    };
 }
 
 raw_text!(
-    MarketPriceMessage,
-    ScoreMessage,
-    PlayMessage,
-    GameStatsMessage,
-    HeartbeatMessage,
-    UsageMessage,
-    V1LineMessage,
-    StreamErrorFrame,
-    SubscribedFrame,
-    UnsubscribedFrame,
-    EventsSnapshotFrame,
-    PlaysSnapshotFrame,
-    FuturesSnapshotFrame,
-    SnapshotCompleteFrame,
-    SnapshotErrorFrame,
-    ResyncAckFrame,
-    ResumeCompleteFrame,
-    MarketPriceDelta,
-    ScoreDelta,
-    PlayDelta,
-    GameStatsDelta,
-    UnknownFrame,
+    MarketPrice(MarketPriceMessage),
+    Score(ScoreMessage),
+    Play(PlayMessage),
+    GameStats(GameStatsMessage),
+    Heartbeat(HeartbeatMessage),
+    Usage(UsageMessage),
+    V1Line(V1LineMessage),
+    Error(StreamErrorFrame),
+    Subscribed(SubscribedFrame),
+    Unsubscribed(UnsubscribedFrame),
+    EventsSnapshot(EventsSnapshotFrame),
+    PlaysSnapshot(PlaysSnapshotFrame),
+    FuturesSnapshot(FuturesSnapshotFrame),
+    SnapshotComplete(SnapshotCompleteFrame),
+    SnapshotError(SnapshotErrorFrame),
+    ResyncAck(ResyncAckFrame),
+    ResumeComplete(ResumeCompleteFrame),
+    MarketPriceDelta(MarketPriceDelta),
+    ScoreDelta(ScoreDelta),
+    PlayDelta(PlayDelta),
+    GameStatsDelta(GameStatsDelta),
+    Unknown(UnknownFrame),
 );
 
 impl StreamMessage {
@@ -454,35 +503,6 @@ impl StreamMessage {
             | StreamMessage::PlayDelta(_)
             | StreamMessage::GameStatsDelta(_) => "delta",
             StreamMessage::Unknown(m) => &m.type_,
-        }
-    }
-
-    /// The message exactly as the server sent it: for a field this version of the crate does
-    /// not know, or to pass the message on unchanged.
-    pub fn raw(&self) -> &str {
-        match self {
-            StreamMessage::MarketPrice(m) => m.raw(),
-            StreamMessage::Score(m) => m.raw(),
-            StreamMessage::Play(m) => m.raw(),
-            StreamMessage::GameStats(m) => m.raw(),
-            StreamMessage::Heartbeat(m) => m.raw(),
-            StreamMessage::Usage(m) => m.raw(),
-            StreamMessage::V1Line(m) => m.raw(),
-            StreamMessage::Error(m) => m.raw(),
-            StreamMessage::Subscribed(m) => m.raw(),
-            StreamMessage::Unsubscribed(m) => m.raw(),
-            StreamMessage::EventsSnapshot(m) => m.raw(),
-            StreamMessage::PlaysSnapshot(m) => m.raw(),
-            StreamMessage::FuturesSnapshot(m) => m.raw(),
-            StreamMessage::SnapshotComplete(m) => m.raw(),
-            StreamMessage::SnapshotError(m) => m.raw(),
-            StreamMessage::ResyncAck(m) => m.raw(),
-            StreamMessage::ResumeComplete(m) => m.raw(),
-            StreamMessage::MarketPriceDelta(m) => m.raw(),
-            StreamMessage::ScoreDelta(m) => m.raw(),
-            StreamMessage::PlayDelta(m) => m.raw(),
-            StreamMessage::GameStatsDelta(m) => m.raw(),
-            StreamMessage::Unknown(m) => m.raw(),
         }
     }
 
@@ -593,40 +613,22 @@ pub(crate) fn decode_frame(text: Utf8Bytes, v1: bool) -> Option<(FrameHead, Stre
             // Not JSON at all is ignored. Otherwise a field has a type this version does not
             // expect: the frame is passed on as it is, with its type when that can be read.
             let value: Value = serde_json::from_str(text.as_str()).ok()?;
-            let kind = match value
-                .get("type")
-                .and_then(Value::as_str)
-                .filter(|kind| !kind.is_empty())
-            {
-                Some(kind) => kind,
-                None => value
-                    .get("meta")
-                    .and_then(|meta| meta.get("type"))
-                    .and_then(Value::as_str)
-                    .unwrap_or(""),
-            };
+            let kind = [&value["type"], &value["meta"]["type"]]
+                .into_iter()
+                .filter_map(Value::as_str)
+                .find(|kind| !kind.is_empty())
+                .unwrap_or("");
             let head = FrameHead {
                 kind: kind.to_string(),
                 ..FrameHead::default()
             };
-            let unknown = UnknownFrame {
-                type_: head.kind.clone(),
-                error: Some(err.to_string()),
-                raw: Raw(text),
-            };
-            return Some((head, StreamMessage::Unknown(unknown)));
+            let message = unknown(&head, Raw(text), Some(err));
+            return Some((head, message));
         }
     };
     head.set_kind();
     let raw = Raw(text);
-    let message = match build(&mut head, raw.clone(), v1) {
-        Ok(message) => message,
-        Err(err) => StreamMessage::Unknown(UnknownFrame {
-            type_: head.kind.clone(),
-            error: Some(err.to_string()),
-            raw,
-        }),
-    };
+    let message = build(&mut head, raw.clone(), v1).unwrap_or_else(|err| unknown(&head, raw, Some(err)));
     // The payload has been read. Its text is not needed again.
     head.data = None;
     Some((head, message))
@@ -634,40 +636,15 @@ pub(crate) fn decode_frame(text: Utf8Bytes, v1: bool) -> Option<(FrameHead, Stre
 
 /// Builds the typed message for a frame.
 fn build(head: &mut FrameHead, raw: Raw, v1: bool) -> Result<StreamMessage, serde_json::Error> {
-    let data = head.data.as_deref();
     let id = head.id().to_string();
     let sequence = head.sequence.unwrap_or(0);
     let message = match head.kind.as_str() {
-        "market_price" => StreamMessage::MarketPrice(MarketPriceMessage {
-            meta: head.meta(),
-            data: payload(data)?,
-            raw,
-        }),
-        "score" => StreamMessage::Score(ScoreMessage {
-            meta: head.meta(),
-            data: payload(data)?,
-            raw,
-        }),
-        "play" => StreamMessage::Play(PlayMessage {
-            meta: head.meta(),
-            data: payload(data)?,
-            raw,
-        }),
-        "game_stats" => StreamMessage::GameStats(GameStatsMessage {
-            meta: head.meta(),
-            data: payload(data)?,
-            raw,
-        }),
-        "heartbeat" => StreamMessage::Heartbeat(HeartbeatMessage {
-            meta: head.meta(),
-            data: payload(data)?,
-            raw,
-        }),
-        "usage" => StreamMessage::Usage(UsageMessage {
-            meta: head.meta(),
-            data: payload(data)?,
-            raw,
-        }),
+        "market_price" => StreamMessage::MarketPrice(MarketPriceMessage::build(head, raw)?),
+        "score" => StreamMessage::Score(ScoreMessage::build(head, raw)?),
+        "play" => StreamMessage::Play(PlayMessage::build(head, raw)?),
+        "game_stats" => StreamMessage::GameStats(GameStatsMessage::build(head, raw)?),
+        "heartbeat" => StreamMessage::Heartbeat(HeartbeatMessage::build(head, raw)?),
+        "usage" => StreamMessage::Usage(UsageMessage::build(head, raw)?),
         "error" => StreamMessage::Error(StreamErrorFrame {
             id: head.id.clone().filter(|id| !id.is_empty()),
             code: head.code.clone().unwrap_or_default(),
@@ -717,120 +694,51 @@ fn build(head: &mut FrameHead, raw: Raw, v1: bool) -> Result<StreamMessage, serd
             cursors: head.cursors.clone().unwrap_or_default(),
             raw,
         }),
-        "snapshot" => {
-            let channel = head.channel.clone().unwrap_or_default();
-            let delta_last_id = head.delta_last_id();
-            match head.snapshot_type.as_deref() {
-                Some("events") => StreamMessage::EventsSnapshot(EventsSnapshotFrame {
-                    data: payload(data)?,
-                    id,
-                    sequence,
-                    channel,
-                    delta_last_id,
-                    scope: head.scope.take().unwrap_or_default(),
-                    raw,
-                }),
-                Some("plays") => StreamMessage::PlaysSnapshot(PlaysSnapshotFrame {
-                    data: payload(data)?,
-                    id,
-                    sequence,
-                    channel,
-                    delta_last_id,
-                    scope: head.scope.take().unwrap_or_default(),
-                    cursor: head.cursor,
-                    raw,
-                }),
-                Some("futures") => StreamMessage::FuturesSnapshot(FuturesSnapshotFrame {
-                    data: payload(data)?,
-                    id,
-                    sequence,
-                    channel,
-                    delta_last_id,
-                    scope: head.scope.take().unwrap_or_default(),
-                    raw,
-                }),
-                _ => unknown(head, raw),
-            }
-        }
+        "snapshot" => match head.snapshot_type.as_deref() {
+            Some("events") => StreamMessage::EventsSnapshot(EventsSnapshotFrame::build(head, raw)?),
+            Some("plays") => StreamMessage::PlaysSnapshot(PlaysSnapshotFrame::build(head, raw)?),
+            Some("futures") => StreamMessage::FuturesSnapshot(FuturesSnapshotFrame::build(head, raw)?),
+            _ => unknown(head, raw, None),
+        },
         "delta" => return delta(head, raw),
         kind => {
             let untyped = head.type_.as_deref().unwrap_or("").is_empty();
-            match &head.meta {
-                Some(meta) if v1 && untyped && !kind.is_empty() => StreamMessage::V1Line(V1LineMessage {
-                    meta: meta.clone(),
-                    data: payload(data)?,
-                    raw,
-                }),
-                _ => unknown(head, raw),
+            if v1 && untyped && !kind.is_empty() {
+                StreamMessage::V1Line(V1LineMessage::build(head, raw)?)
+            } else {
+                unknown(head, raw, None)
             }
         }
     };
     Ok(message)
 }
 
-fn unknown(head: &FrameHead, raw: Raw) -> StreamMessage {
+fn unknown(head: &FrameHead, raw: Raw, error: Option<serde_json::Error>) -> StreamMessage {
     StreamMessage::Unknown(UnknownFrame {
         type_: head.kind.clone(),
-        error: None,
+        error: error.map(|err| err.to_string()),
         raw,
     })
 }
 
-/// Builds the message for a delta frame, whose data is itself a `{ meta, data }` envelope.
+/// The data of a delta frame, which is itself a `{ meta, data }` envelope.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Update {
+    meta: StreamMeta,
+    data: Option<Box<RawValue>>,
+}
+
+/// Builds the message for a delta frame.
 fn delta(head: &FrameHead, raw: Raw) -> Result<StreamMessage, serde_json::Error> {
-    #[derive(Default, Deserialize)]
-    #[serde(default)]
-    struct Inner {
-        meta: StreamMeta,
-        data: Option<Box<RawValue>>,
-    }
-    let inner: Inner = payload(head.data.as_deref())?;
-    let data = inner.data.as_deref();
-    let id = head.id().to_string();
-    let sequence = head.sequence.unwrap_or(0);
-    let sub_sequence = head.sub_sequence.unwrap_or(0);
-    let delta_last_id = head.delta_last_id();
-    let meta = inner.meta;
-    let message = match meta.type_.as_str() {
-        "market_price" => StreamMessage::MarketPriceDelta(MarketPriceDelta {
-            data: payload(data)?,
-            id,
-            sequence,
-            sub_sequence,
-            delta_last_id,
-            meta,
-            raw,
-        }),
-        "score" => StreamMessage::ScoreDelta(ScoreDelta {
-            data: payload(data)?,
-            id,
-            sequence,
-            sub_sequence,
-            delta_last_id,
-            meta,
-            raw,
-        }),
-        "play" => StreamMessage::PlayDelta(PlayDelta {
-            data: payload(data)?,
-            id,
-            sequence,
-            sub_sequence,
-            delta_last_id,
-            meta,
-            raw,
-        }),
-        "game_stats" => StreamMessage::GameStatsDelta(GameStatsDelta {
-            data: payload(data)?,
-            id,
-            sequence,
-            sub_sequence,
-            delta_last_id,
-            meta,
-            raw,
-        }),
-        _ => unknown(head, raw),
-    };
-    Ok(message)
+    let update: Update = payload(head.data.as_deref())?;
+    Ok(match update.meta.type_.as_str() {
+        "market_price" => StreamMessage::MarketPriceDelta(MarketPriceDelta::build(head, update, raw)?),
+        "score" => StreamMessage::ScoreDelta(ScoreDelta::build(head, update, raw)?),
+        "play" => StreamMessage::PlayDelta(PlayDelta::build(head, update, raw)?),
+        "game_stats" => StreamMessage::GameStatsDelta(GameStatsDelta::build(head, update, raw)?),
+        _ => unknown(head, raw, None),
+    })
 }
 
 #[cfg(test)]
