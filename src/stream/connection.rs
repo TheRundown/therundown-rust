@@ -1,8 +1,6 @@
 //! The connection behind a stream: one background task that connects, reads and reconnects.
 
-use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -10,7 +8,7 @@ use futures_util::{SinkExt, StreamExt};
 use http::header::{HeaderName, HeaderValue, USER_AGENT};
 use rustls::pki_types::ServerName;
 use rustls_platform_verifier::BuilderVerifierExt;
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, watch};
@@ -27,7 +25,7 @@ use crate::query::Query;
 use crate::response::ResponseMeta;
 use crate::stream::messages::{decode_frame, FrameHead, StreamMessage};
 use crate::stream::{StreamCloseInfo, StreamOptions, StreamState};
-use crate::transport::{backoff, human, redact_headers, KEY_HEADER, USER_AGENT_VALUE};
+use crate::transport::{api_error, backoff, human, key_header, KEY_HEADER, USER_AGENT_VALUE};
 
 /// How many connection attempts in a row may fail while the stream has never been open.
 const FIRST_CONNECTION_ATTEMPTS: u32 = 5;
@@ -368,10 +366,7 @@ impl Target {
             }
         }
         if !config.query_auth {
-            let mut value = HeaderValue::from_str(key)
-                .map_err(|_| Error::invalid("the API key cannot be sent in a header"))?;
-            value.set_sensitive(true);
-            headers.push((HeaderName::from_static(KEY_HEADER), value));
+            headers.push((HeaderName::from_static(KEY_HEADER), key_header(key)?));
         }
         let tls = if secure { Some(tls_config()?) } else { None };
         Ok(Target {
@@ -408,48 +403,11 @@ fn tls_config() -> Result<Arc<rustls::ClientConfig>> {
 }
 
 /// A connection to the API, with or without TLS.
-enum Socket {
-    Plain(TcpStream),
-    Tls(Box<tokio_rustls::client::TlsStream<TcpStream>>),
-}
+trait Socket: AsyncRead + AsyncWrite + Send + Unpin {}
 
-impl AsyncRead for Socket {
-    fn poll_read(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<std::io::Result<()>> {
-        match self.get_mut() {
-            Socket::Plain(stream) => Pin::new(stream).poll_read(cx, buf),
-            Socket::Tls(stream) => Pin::new(stream.as_mut()).poll_read(cx, buf),
-        }
-    }
-}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Socket for T {}
 
-impl AsyncWrite for Socket {
-    fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
-        match self.get_mut() {
-            Socket::Plain(stream) => Pin::new(stream).poll_write(cx, buf),
-            Socket::Tls(stream) => Pin::new(stream.as_mut()).poll_write(cx, buf),
-        }
-    }
-
-    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        match self.get_mut() {
-            Socket::Plain(stream) => Pin::new(stream).poll_flush(cx),
-            Socket::Tls(stream) => Pin::new(stream.as_mut()).poll_flush(cx),
-        }
-    }
-
-    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        match self.get_mut() {
-            Socket::Plain(stream) => Pin::new(stream).poll_shutdown(cx),
-            Socket::Tls(stream) => Pin::new(stream.as_mut()).poll_shutdown(cx),
-        }
-    }
-}
-
-type Connection = WebSocketStream<Socket>;
+type Connection = WebSocketStream<Box<dyn Socket>>;
 
 /// How one connection, or one attempt at one, ended.
 #[derive(Debug, Default)]
@@ -594,14 +552,14 @@ impl Runner {
                 .map_err(Dial::Io)?;
             // Frames are small and time matters, so they are not held back to be batched.
             let _ = tcp.set_nodelay(true);
-            let socket = match &self.target.tls {
-                None => Socket::Plain(tcp),
+            let socket: Box<dyn Socket> = match &self.target.tls {
+                None => Box::new(tcp),
                 Some(config) => {
                     let name = ServerName::try_from(self.target.host.clone()).map_err(|_| {
                         Dial::Other("the host name of the base URL is not valid for TLS".to_string())
                     })?;
                     let connector = tokio_rustls::TlsConnector::from(config.clone());
-                    Socket::Tls(Box::new(connector.connect(name, tcp).await.map_err(Dial::Io)?))
+                    Box::new(connector.connect(name, tcp).await.map_err(Dial::Io)?)
                 }
             };
             let mut request = self
@@ -639,20 +597,15 @@ impl Runner {
             // The API answered the request with an error instead of opening the stream.
             Dial::WebSocket(WsError::Http(response)) => {
                 let (parts, body) = (*response).into_parts();
-                let mut headers = parts.headers;
-                redact_headers(&mut headers, key);
-                let body = redact(&String::from_utf8_lossy(&body.unwrap_or_default()), key);
                 let meta = ResponseMeta {
                     status: parts.status.as_u16(),
-                    headers,
-                    body: Bytes::from(body),
+                    headers: parts.headers,
+                    body: Bytes::from(body.unwrap_or_default()),
                     retries: 0,
                 };
-                let mut refusal = ApiError::from_response(meta, "GET", self.target.path);
-                refusal.message = redact(&refusal.message, key);
                 return Err(CloseEvent {
                     code: ABNORMAL,
-                    refusal: Some(Box::new(refusal)),
+                    refusal: Some(Box::new(api_error(meta, "GET", self.target.path, key))),
                     ..CloseEvent::default()
                 });
             }

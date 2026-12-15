@@ -5,7 +5,7 @@ use std::fmt;
 use std::hash::Hash;
 
 use serde::de::{self, Deserialize, Deserializer, Visitor};
-use serde::ser::{Serialize, Serializer};
+use serde::Serialize;
 
 /// A value the API sends as a JSON number or as a JSON string.
 ///
@@ -23,7 +23,8 @@ use serde::ser::{Serialize, Serializer};
 /// assert_eq!(fractional.as_str(), Some("10/11"));
 /// assert_eq!(fractional.as_f64(), None);
 /// ```
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
 pub enum NumberOrString {
     /// A JSON number.
     Number(serde_json::Number),
@@ -93,15 +94,6 @@ impl From<&str> for NumberOrString {
     }
 }
 
-impl Serialize for NumberOrString {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            NumberOrString::Number(n) => n.serialize(serializer),
-            NumberOrString::String(s) => serializer.serialize_str(s),
-        }
-    }
-}
-
 impl<'de> Deserialize<'de> for NumberOrString {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct V;
@@ -140,7 +132,8 @@ impl<'de> Deserialize<'de> for NumberOrString {
 /// assert_eq!(cursor.as_i64(), Some(8611029633));
 /// assert_eq!(cursor.to_string(), "8611029633");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[serde(untagged)]
 pub enum IntOrString {
     /// A JSON integer.
     Int(i64),
@@ -192,15 +185,6 @@ impl From<String> for IntOrString {
 impl From<&str> for IntOrString {
     fn from(value: &str) -> Self {
         IntOrString::String(value.to_string())
-    }
-}
-
-impl Serialize for IntOrString {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            IntOrString::Int(n) => serializer.serialize_i64(*n),
-            IntOrString::String(s) => serializer.serialize_str(s),
-        }
     }
 }
 
