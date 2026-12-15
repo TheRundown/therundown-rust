@@ -222,8 +222,6 @@ MODELS_INTRO = """//! The response types of TheRundown API.
 
 """
 
-MODEL_IMPORTS = "use std::collections::HashMap;\n\nuse serde::{Deserialize, Serialize};\n\nuse crate::values::{IntOrString, NumberOrString};\n\n"
-
 
 def model_imports(body: str) -> str:
     lines = []
