@@ -38,6 +38,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use therundown::Client;
 
+const OFFSET: i64 = 300; // minutes behind UTC: US Eastern standard time
+
 #[tokio::main]
 async fn main() -> therundown::Result<()> {
     let client = Client::new()?; // reads THERUNDOWN_API_KEY
@@ -46,6 +48,7 @@ async fn main() -> therundown::Result<()> {
     let response = client
         .events()
         .list(4, today())
+        .offset(OFFSET)
         .market_ids([1, 2, 3])
         .affiliate_ids([19, 23])
         .main_line(true)
@@ -90,13 +93,10 @@ async fn main() -> therundown::Result<()> {
     Ok(())
 }
 
+/// Today's date at that offset, as YYYY-MM-DD.
 fn today() -> String {
-    let days = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64
-        / 86_400;
-    let z = days + 719_468;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let z = (now.as_secs() as i64 - OFFSET * 60) / 86_400 + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
@@ -109,6 +109,8 @@ fn today() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 ```
+
+`offset` is in minutes behind UTC. With 300 the day starts at 05:00 UTC, which is midnight Eastern standard time. Without it the day starts at midnight UTC, and an evening game in the United States is usually on the next date. Take the date with the same minutes subtracted, as `today` does above.
 
 Sport IDs, sportsbook (affiliate) IDs and market IDs are listed in the [reference tables](https://docs.therundown.io/reference/sports), and the SDK can fetch them too: `client.sports().list()`, `client.reference().affiliates()` and `client.markets().list()`.
 
@@ -158,6 +160,7 @@ Every call returns a `Response<T>`: the decoded `data`, and `meta` (`ResponseMet
     let response = client
         .events()
         .list(4, today())
+        .offset(OFFSET)
         .market_ids([1])
         .main_line(true)
         .send()
@@ -233,6 +236,7 @@ Load prices once, then ask only for what changed since. The first call hands you
     let snapshot = client
         .events()
         .list(4, today())
+        .offset(OFFSET)
         .market_ids([1, 2, 3])
         .send()
         .await?;
@@ -394,6 +398,7 @@ One connection that carries several subscriptions: `Channel::Markets`, `Channel:
             SubscriptionParams::new()
                 .sport_ids([4])
                 .date(today())
+                .offset(OFFSET)
                 .snapshot(true),
         )
         .await?;
@@ -461,6 +466,7 @@ Best available moneyline price for an upcoming game, across sportsbooks:
     let schedule = client
         .events()
         .list(4, today())
+        .offset(OFFSET)
         .market_ids([1])
         .main_line(true)
         .event_status(["STATUS_SCHEDULED"])
