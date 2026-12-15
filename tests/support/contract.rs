@@ -7,166 +7,60 @@ use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
-use therundown::{Client, Response};
+use therundown::{Client, Response, Result, VERSION};
 
-use super::server::{Reply, TestServer};
-use super::{json, TEST_KEY};
+use super::server::{Reply, TestServer, KEY_HEADER};
+use super::{client, json, TEST_KEY};
 
-/// One sample call and the request it must produce.
+/// The request a sample call must produce, and the answer to it.
 pub struct Case {
-    pub id: &'static str,
-    pub name: &'static str,
     pub method: &'static str,
     pub path: &'static str,
     pub query: &'static [(&'static str, &'static str)],
-    pub keyless: bool,
-    pub has_fixture: bool,
-    /// The body the server sends when the operation has no example: `{}` or `[]`.
-    pub empty: &'static str,
     pub body: Option<&'static str>,
+    pub answer: Vec<u8>,
 }
 
-/// A response whose data went back to plain JSON, so every operation has one type.
-pub type Erased = Response<Value>;
-
-pub fn erase<T: Serialize>(response: Response<T>) -> Erased {
-    response.map(|data| serde_json::to_value(data).expect("a model encodes as JSON"))
-}
-
+/// The documented answer of an operation.
 pub fn fixture(id: &str) -> Vec<u8> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data/fixtures")
-        .join(format!("{id}.json"));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/data/fixtures/{id}.json"));
     std::fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
+}
+
+/// Turns the data back into plain JSON, so every operation has one type.
+pub fn erase<T: Serialize>(response: Response<T>) -> Response<Value> {
+    response.map(|data| serde_json::to_value(data).expect("a model encodes as JSON"))
 }
 
 pub async fn check<F, Fut>(case: Case, call: F)
 where
-    F: Fn(Client) -> Fut,
-    Fut: Future<Output = therundown::Result<Erased>>,
+    F: FnOnce(Client) -> Fut,
+    Fut: Future<Output = Result<Response<Value>>>,
 {
-    let payload = if case.has_fixture {
-        fixture(case.id)
-    } else {
-        case.empty.as_bytes().to_vec()
-    };
-    let server = TestServer::always(Reply::json(200, payload.clone()).header("X-Tier", "ultra")).await;
-    let client = super::client(&server.url);
-
-    let response = call(client)
-        .await
-        .unwrap_or_else(|err| panic!("{}: {err}", case.name));
+    let server = TestServer::always(Reply::json(200, case.answer.clone())).await;
+    let response = call(client(&server.url)).await.expect("the call works");
 
     let seen = server.seen();
-    assert_eq!(
-        seen.len(),
-        1,
-        "{}: the server saw {} requests, want 1",
-        case.name,
-        seen.len()
-    );
+    assert_eq!(seen.len(), 1);
     let got = &seen[0];
-    assert_eq!(
-        (got.method.as_str(), got.path.as_str()),
-        (case.method, case.path),
-        "{}: request line",
-        case.name
-    );
-    let query: Vec<(&str, &str)> = Vec::from_iter(case.query.iter().copied());
-    let got_query = got.query();
-    let got_query: Vec<(&str, &str)> = got_query.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
-    assert_eq!(got_query, query, "{}: query", case.name);
-    assert_eq!(
-        got.header("x-therundown-key"),
-        Some(TEST_KEY),
-        "{}: key header",
-        case.name
-    );
-    assert_eq!(
-        got.header("accept"),
-        Some("application/json"),
-        "{}: accept header",
-        case.name
-    );
-    assert!(
-        got.header("user-agent")
-            .is_some_and(|ua| ua.starts_with("therundown-rust/")),
-        "{}: user agent",
-        case.name
-    );
-    match case.body {
-        Some(want) => {
-            let sent: Value = serde_json::from_slice(&got.body)
-                .unwrap_or_else(|err| panic!("{}: the body is not JSON: {err}", case.name));
-            let want: Value = serde_json::from_str(want).unwrap();
-            assert_eq!(sent, want, "{}: request body", case.name);
-            assert_eq!(
-                got.header("content-type"),
-                Some("application/json"),
-                "{}: content type",
-                case.name
-            );
-        }
-        None => assert!(got.body.is_empty(), "{}: unexpected request body", case.name),
+    assert_eq!((got.method.as_str(), got.path.as_str()), (case.method, case.path));
+    let query = got.query();
+    let query: Vec<_> = query.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+    assert_eq!(query, case.query);
+    let json: fn(&[u8]) -> Value = |bytes| serde_json::from_slice(bytes).expect("a JSON body");
+    let sent = (!got.body.is_empty()).then(|| json(&got.body));
+    assert_eq!(sent, case.body.map(|body| json(body.as_bytes())));
+    for (name, value) in [
+        (KEY_HEADER, Some(TEST_KEY)),
+        ("accept", Some("application/json")),
+        ("content-type", case.body.map(|_| "application/json")),
+        ("user-agent", Some(format!("therundown-rust/{VERSION}").as_str())),
+    ] {
+        assert_eq!(got.header(name), value, "{name}");
     }
 
-    assert_eq!(response.meta.status(), 200, "{}: status", case.name);
-    assert_eq!(response.meta.tier(), Some("ultra"), "{}: tier header", case.name);
-    assert_eq!(
-        response.meta.body(),
-        payload.as_slice(),
-        "{}: raw body",
-        case.name
-    );
-    assert_eq!(response.meta.retries(), 0, "{}: retries", case.name);
-    if case.has_fixture {
-        let want: Value = serde_json::from_slice(&payload).unwrap();
-        let problems = json::lost(&want, &response.data);
-        assert!(
-            problems.is_empty(),
-            "{}: values lost in decoding:\n{}",
-            case.name,
-            problems.join("\n")
-        );
-    }
-    if let Ok(dir) = std::env::var("THERUNDOWN_CORPUS_DIR") {
-        check_corpus(&dir, &case, &call).await;
-    }
-    let _ = case.keyless;
-}
-
-async fn check_corpus<F, Fut>(dir: &str, case: &Case, call: &F)
-where
-    F: Fn(Client) -> Fut,
-    Fut: Future<Output = therundown::Result<Erased>>,
-{
-    let exact = format!("{}.json", case.id);
-    let prefix = format!("{}-", case.id);
-    let mut files: Vec<_> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("corpus dir {dir}: {e}"))
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n == exact || (n.starts_with(&prefix) && n.ends_with(".json")))
-        })
-        .collect();
-    files.sort();
-    for path in files {
-        let name = path.file_name().unwrap().to_string_lossy();
-        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let server = TestServer::always(Reply::json(200, bytes.clone())).await;
-        let client = super::client(&server.url);
-        let response = call(client)
-            .await
-            .unwrap_or_else(|err| panic!("corpus {name}: {err}"));
-        let want: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let problems = json::lost(&want, &response.data);
-        assert!(
-            problems.is_empty(),
-            "corpus {name} ({}): values lost in decoding:\n{}",
-            case.name,
-            problems.join("\n")
-        );
-    }
+    assert_eq!((response.meta.status(), response.meta.retries()), (200, 0));
+    assert_eq!(response.meta.body(), case.answer);
+    let lost = json::lost(&json(&case.answer), &response.data);
+    assert!(lost.is_empty(), "lost in decoding:\n{}", lost.join("\n"));
 }

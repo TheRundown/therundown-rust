@@ -8,15 +8,29 @@ pub mod json;
 pub mod server;
 pub mod ws;
 
+use therundown::{Client, ClientBuilder, Error, Result};
+
 /// The API key the tests use. It is not a real key.
 pub const TEST_KEY: &str = "test-key-123";
 
-/// A client that talks to a local test server with the test key and no retries.
-pub fn client(base_url: &str) -> therundown::Client {
-    therundown::Client::builder()
+/// A builder for a client that talks to a local test server with the test key and no retries.
+pub fn builder(base_url: &str) -> ClientBuilder {
+    Client::builder()
         .api_key(TEST_KEY)
         .base_url(base_url)
         .max_retries(0)
-        .build()
-        .expect("a valid test client")
+}
+
+pub fn client(base_url: &str) -> Client {
+    builder(base_url).build().expect("a valid test client")
+}
+
+/// The text of an invalid argument error. Any other result fails the test.
+#[track_caller]
+pub fn invalid<T>(result: Result<T>) -> String {
+    match result {
+        Err(Error::InvalidArgument(text)) => text,
+        Err(err) => panic!("want an invalid argument, got {err:?}"),
+        Ok(_) => panic!("want an invalid argument, but the call worked"),
+    }
 }

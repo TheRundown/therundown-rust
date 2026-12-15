@@ -21,7 +21,6 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
 use super::server::{read_request, Reply, Seen};
-use super::TEST_KEY;
 
 /// How long a test waits for something that should happen at once.
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -105,10 +104,7 @@ impl WsServer {
 
     /// A client builder with this server's address and the test key, for a test that sets more.
     pub fn builder(&self) -> therundown::ClientBuilder {
-        therundown::Client::builder()
-            .api_key(TEST_KEY)
-            .base_url(&self.url)
-            .max_retries(0)
+        super::builder(&self.url)
     }
 
     /// The next connection the server accepted. It panics when none arrives in time.
@@ -259,22 +255,6 @@ impl WsConn {
     }
 }
 
-fn reason_phrase(status: u16) -> &'static str {
-    match status {
-        400 => "Bad Request",
-        401 => "Unauthorized",
-        403 => "Forbidden",
-        404 => "Not Found",
-        408 => "Request Timeout",
-        429 => "Too Many Requests",
-        500 => "Internal Server Error",
-        502 => "Bad Gateway",
-        503 => "Service Unavailable",
-        504 => "Gateway Timeout",
-        _ => "Status",
-    }
-}
-
 /// Answers one connection request, then runs the connection.
 async fn serve(mut stream: TcpStream, state: Arc<State>, accepted: mpsc::UnboundedSender<WsConn>) {
     let mut buffer = Vec::new();
@@ -287,34 +267,19 @@ async fn serve(mut stream: TcpStream, state: Arc<State>, accepted: mpsc::Unbound
         (requests.len(), state.refuse.lock().unwrap().clone())
     };
     if let Some(reply) = refuse.and_then(|refuse| refuse(number, &request)) {
-        if let Some(delay) = reply.delay {
-            tokio::time::sleep(delay).await;
-        }
+        tokio::time::sleep(reply.delay).await;
         if reply.hang_up {
             return;
         }
-        let mut response = format!(
-            "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nConnection: close\r\n",
-            reply.status,
-            reason_phrase(reply.status),
-            reply.body.len()
-        )
-        .into_bytes();
-        for (name, value) in &reply.headers {
-            response.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
-        }
-        response.extend_from_slice(b"\r\n");
-        response.extend_from_slice(&reply.body);
-        // One write, so the client gets the head and the body together.
-        let _ = stream.write_all(&response).await;
+        let _ = stream
+            .write_all(&reply.header("Connection", "close").encode())
+            .await;
         let _ = stream.shutdown().await;
         return;
     }
 
     let delay = *state.accept_delay.lock().unwrap();
-    if !delay.is_zero() {
-        tokio::time::sleep(delay).await;
-    }
+    tokio::time::sleep(delay).await;
     let key = request.header("sec-websocket-key").unwrap_or_default();
     let response = format!(
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",

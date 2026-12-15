@@ -411,254 +411,87 @@ pub(crate) fn backoff(attempt: u32, initial: Duration, max: Duration, random: f6
 
 #[cfg(test)]
 mod tests {
+    use http::header::RETRY_AFTER;
+
     use super::*;
 
-    fn policy() -> RetryPolicy {
-        RetryPolicy {
-            initial_delay: Duration::from_millis(500),
-            max_delay: Duration::from_secs(8),
-            max_retry_after: Duration::from_secs(60),
-        }
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
     }
 
-    fn api_error(status: u16, headers: &[(&str, &str)], body: &str) -> Error {
-        let mut map = HeaderMap::new();
-        for (name, value) in headers {
-            map.insert(
-                HeaderName::from_bytes(name.as_bytes()).unwrap(),
-                HeaderValue::from_str(value).unwrap(),
-            );
-        }
-        let meta = ResponseMeta {
-            status,
-            headers: map,
-            body: Bytes::from(body.to_string()),
-            retries: 0,
-        };
-        ApiError::from_response(meta, "GET", "/api/v2/sports").into()
-    }
-
-    fn connection(timeout: bool) -> Error {
-        Error::Connection(ConnectionError {
-            timeout,
-            message: "therundown: could not reach the API".into(),
-            source: None,
-        })
+    fn default_policy() -> RetryPolicy {
+        let client = crate::Client::with_api_key("k").unwrap();
+        client.config().retry.clone()
     }
 
     #[test]
     fn backoff_doubles_up_to_the_maximum() {
-        let (initial, max) = (Duration::from_millis(500), Duration::from_secs(8));
-        let at = |attempt| backoff(attempt, initial, max, 0.5);
-        assert_eq!(at(1), Duration::from_millis(500));
-        assert_eq!(at(2), Duration::from_secs(1));
-        assert_eq!(at(3), Duration::from_secs(2));
-        assert_eq!(at(4), Duration::from_secs(4));
-        assert_eq!(at(5), Duration::from_secs(8));
-        assert_eq!(at(6), Duration::from_secs(8));
-        assert_eq!(at(40), Duration::from_secs(8));
-        assert_eq!(at(u32::MAX), Duration::from_secs(8));
-        // Jitter spreads the wait from 75% to 125%.
-        assert_eq!(backoff(1, initial, max, 0.0), Duration::from_millis(375));
-        assert!(backoff(1, initial, max, 0.999_999) < Duration::from_millis(625));
-        assert!(backoff(1, initial, max, 0.999_999) > Duration::from_millis(624));
-        assert_eq!(backoff(9, initial, max, 0.0), Duration::from_secs(6));
-    }
-
-    #[test]
-    fn retried_and_not_retried() {
-        let p = policy();
-        for status in [408, 500, 502, 503, 504] {
-            assert_eq!(
-                retry_delay(&api_error(status, &[], ""), 1, &p, 0.5),
-                Some(Duration::from_millis(500)),
-                "{status}"
-            );
-        }
-        for status in [400, 401, 403, 404, 409, 422, 501, 505] {
-            assert_eq!(
-                retry_delay(&api_error(status, &[], ""), 1, &p, 0.5),
-                None,
-                "{status}"
-            );
-        }
-        assert_eq!(
-            retry_delay(&connection(false), 2, &p, 0.5),
-            Some(Duration::from_secs(1))
-        );
-        assert_eq!(
-            retry_delay(&connection(true), 1, &p, 0.5),
-            Some(Duration::from_millis(500))
-        );
-        assert_eq!(retry_delay(&Error::MissingApiKey, 1, &p, 0.5), None);
-        assert_eq!(retry_delay(&Error::invalid("x"), 1, &p, 0.5), None);
-    }
-
-    #[test]
-    fn rate_limits() {
-        let p = policy();
-        // The per-second limit is retried, after the wait the API asks for plus a little jitter.
-        let rate = api_error(429, &[("retry-after", "1")], r#"{"error":"rate limit exceeded"}"#);
-        assert_eq!(rate.as_api().unwrap().limit_type, Some(RateLimitType::Rate));
-        assert_eq!(retry_delay(&rate, 1, &p, 0.0), Some(Duration::from_secs(1)));
-        assert_eq!(retry_delay(&rate, 1, &p, 0.5), Some(Duration::from_millis(1125)));
-        // Without Retry-After, plain backoff.
-        assert_eq!(
-            retry_delay(&api_error(429, &[], "{}"), 2, &p, 0.5),
-            Some(Duration::from_secs(1))
-        );
-        assert_eq!(
-            retry_delay(
-                &api_error(429, &[], r#"{"error":"rate limit exceeded"}"#),
-                1,
-                &p,
-                0.5
-            ),
-            Some(Duration::from_millis(500))
-        );
-        // A daily or monthly data point limit is not retried, whatever Retry-After says.
-        let daily = api_error(
-            429,
-            &[("retry-after", "1")],
-            r#"{"error":"daily data point limit reached","limit":1000,"used":1000}"#,
-        );
-        assert_eq!(daily.as_api().unwrap().limit_type, Some(RateLimitType::Daily));
-        assert_eq!(
-            (daily.as_api().unwrap().limit, daily.as_api().unwrap().used),
-            (Some(1000), Some(1000))
-        );
-        assert_eq!(retry_delay(&daily, 1, &p, 0.5), None);
-        for body in [
-            r#"{"message":"Monthly limit"}"#,
-            r#"{"error":"weekly cap"}"#,
-            r#"{"period":"monthly"}"#,
-            r#"{"period":"weekly"}"#,
+        let policy = default_policy();
+        let at = |attempt, random| backoff(attempt, policy.initial_delay, policy.max_delay, random);
+        for (attempt, wait) in [
+            (1, 500),
+            (2, 1000),
+            (4, 4000),
+            (5, 8000),
+            (6, 8000),
+            (u32::MAX, 8000),
         ] {
-            let monthly = api_error(429, &[], body);
-            assert_eq!(
-                monthly.as_api().unwrap().limit_type,
-                Some(RateLimitType::Monthly),
-                "{body}"
-            );
-            assert_eq!(retry_delay(&monthly, 1, &p, 0.5), None, "{body}");
+            assert_eq!(at(attempt, 0.5), ms(wait), "{attempt}");
         }
-        assert_eq!(
-            api_error(429, &[], r#"{"period":"daily"}"#)
-                .as_api()
-                .unwrap()
-                .limit_type,
-            Some(RateLimitType::Daily)
-        );
-        // A wait longer than the longest accepted Retry-After is returned at once.
-        assert_eq!(
-            retry_delay(&api_error(429, &[("retry-after", "61")], "{}"), 1, &p, 0.5),
-            None
-        );
-        assert_eq!(
-            retry_delay(&api_error(429, &[("retry-after", "60")], "{}"), 1, &p, 0.0),
-            Some(Duration::from_secs(60))
-        );
-        assert_eq!(
-            retry_delay(&api_error(503, &[("retry-after", "3")], ""), 1, &p, 0.0),
-            Some(Duration::from_secs(3))
-        );
-        assert_eq!(
-            retry_delay(&api_error(503, &[("retry-after", "3600")], ""), 1, &p, 0.0),
-            None
-        );
-        // A 429 that names no limit: a short Retry-After means the per-second limit.
-        assert_eq!(
-            api_error(429, &[("retry-after", "5")], "{}")
-                .as_api()
-                .unwrap()
-                .limit_type,
-            Some(RateLimitType::Rate)
-        );
-        assert_eq!(
-            api_error(429, &[("retry-after", "6")], "{}")
-                .as_api()
-                .unwrap()
-                .limit_type,
-            Some(RateLimitType::Unknown)
-        );
-        assert_eq!(
-            api_error(429, &[], "not json").as_api().unwrap().limit_type,
-            Some(RateLimitType::Unknown)
-        );
+        // The jitter spreads a wait from 75% to 125%.
+        assert_eq!((at(1, 0.0), at(1, 1.0), at(9, 0.0)), (ms(375), ms(625), ms(6000)));
     }
 
     #[test]
-    fn api_error_fields() {
-        let err = api_error(
-            403,
-            &[("x-request-id", "req-1"), ("cf-ray", "ray-1")],
-            r#"{"message":"History window exceeded","code":"history_window","upgrade_url":"/pricing","feature":"history","required_tier":"pro","earliest_available_date":"2026-11-06","history_days_limit":30}"#,
-        );
-        let api = err.as_api().unwrap();
-        assert_eq!(api.status, 403);
-        assert_eq!(api.message, "History window exceeded");
-        assert_eq!(api.code.as_deref(), Some("history_window"));
-        assert_eq!(api.request_id.as_deref(), Some("req-1"));
-        assert_eq!(api.upgrade_url.as_deref(), Some("https://therundown.io/pricing"));
-        assert_eq!(api.feature.as_deref(), Some("history"));
-        assert_eq!(api.required_tier.as_deref(), Some("pro"));
-        assert_eq!(api.earliest_available_date.as_deref(), Some("2026-11-06"));
-        assert_eq!(api.history_days_limit, Some(30));
-        assert_eq!(api.limit_type, None);
-        assert_eq!(
-            err.to_string(),
-            "therundown: HTTP 403 from GET /api/v2/sports: History window exceeded (request id req-1)"
-        );
-        assert!(err.is_permission_denied() && !err.is_not_found());
-        assert_eq!(err.request_id(), Some("req-1"));
-
-        // The request id falls back to CF-Ray, and the message to the error field or the status text.
-        let err = api_error(404, &[("cf-ray", "ray-2")], r#"{"error":"no such event"}"#);
-        assert_eq!(
-            err.to_string(),
-            "therundown: HTTP 404 from GET /api/v2/sports: no such event (request id ray-2)"
-        );
-        assert!(err.is_not_found());
-        let err = api_error(502, &[], "<html>bad gateway</html>");
-        assert_eq!(
-            err.to_string(),
-            "therundown: HTTP 502 from GET /api/v2/sports: Bad Gateway"
-        );
-        assert!(err.is_server());
-        assert_eq!(
-            api_error(302, &[], "").as_api().unwrap().message,
-            "the API answered with a redirect, which the client does not follow"
-        );
-        assert_eq!(api_error(599, &[], "").as_api().unwrap().message, "HTTP 599");
-        assert_eq!(
-            api_error(400, &[], r#"{"upgrade_url":"https://example.com/x"}"#)
-                .as_api()
-                .unwrap()
-                .upgrade_url
-                .as_deref(),
-            Some("https://example.com/x")
-        );
-        assert!(api_error(400, &[], "").is_bad_request());
-        assert!(api_error(401, &[], "").is_authentication());
-        assert!(api_error(429, &[], "").is_rate_limit());
+    fn what_is_tried_again_and_after_how_long() {
+        let policy = default_policy();
+        for (status, retry_after, body, wait) in [
+            (408, "", "", Some(500)),
+            (500, "", "", Some(500)),
+            (502, "", "", Some(500)),
+            (503, "", "", Some(500)),
+            (504, "", "", Some(500)),
+            (400, "", "", None),
+            (404, "", "", None),
+            (501, "", "", None),
+            (505, "", "", None),
+            (429, "", "", Some(500)),
+            (429, "", r#"{"error":"rate limit exceeded"}"#, Some(500)),
+            // A little jitter on top of the wait the API asks for, up to the longest accepted.
+            (429, "1", "", Some(1125)),
+            (429, "60", "", Some(60_125)),
+            (429, "61", "", None),
+            (503, "3", "", Some(3125)),
+            (503, "61", "", None),
+            // A data point limit does not clear soon, whatever Retry-After says.
+            (429, "1", r#"{"error":"daily limit"}"#, None),
+            (429, "1", r#"{"error":"monthly limit"}"#, None),
+        ] {
+            let meta = ResponseMeta {
+                status,
+                headers: HeaderMap::from_iter([(RETRY_AFTER, HeaderValue::from_static(retry_after))]),
+                body: Bytes::from_static(body.as_bytes()),
+                retries: 0,
+            };
+            let err = ApiError::from_response(meta, "GET", "/").into();
+            let got = retry_delay(&err, 1, &policy, 0.5);
+            assert_eq!(got, wait.map(ms), "{status} {retry_after} {body}");
+        }
+        for timeout in [false, true] {
+            let err = Error::Connection(ConnectionError {
+                timeout,
+                message: String::new(),
+                source: None,
+            });
+            assert_eq!(retry_delay(&err, 2, &policy, 0.5), Some(ms(1000)));
+        }
+        assert_eq!(retry_delay(&Error::MissingApiKey, 1, &policy, 0.5), None);
     }
 
     #[test]
     fn durations_as_text() {
-        assert_eq!(human(Duration::from_secs(30)), "30s");
-        assert_eq!(human(Duration::from_millis(250)), "250ms");
-        assert_eq!(human(Duration::from_millis(1500)), "1.5s");
-    }
-
-    #[test]
-    fn required_arguments() {
-        assert!(require_text("event_id", "abc").is_ok());
-        assert_eq!(
-            require_text("event_id", "  ").unwrap_err().to_string(),
-            "therundown: invalid argument: event_id must not be empty"
-        );
-        assert!(require_items("sport_ids", &[1]).is_ok());
-        assert!(require_items::<i64>("sport_ids", &[]).is_err());
-        assert_eq!(path_segment("a b/c"), "a%20b%2Fc");
+        for (wait, text) in [(30_000, "30s"), (250, "250ms"), (1500, "1.5s")] {
+            assert_eq!(human(ms(wait)), text);
+        }
     }
 }

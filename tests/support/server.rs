@@ -2,6 +2,7 @@
 //! request, and reads back what the server saw.
 
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -10,33 +11,23 @@ use tokio::task::JoinHandle;
 pub const SPORTS_BODY: &str = r#"{"sports":[{"sport_id":4,"sport_name":"NBA"}]}"#;
 pub const KEY_HEADER: &str = "x-therundown-key";
 
-pub async fn sports_server() -> TestServer {
-    TestServer::always(Reply::json(200, SPORTS_BODY)).await
-}
-
-pub async fn empty_server() -> TestServer {
-    TestServer::always(Reply::json(200, "{}")).await
-}
-
 /// One request as the server saw it.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Seen {
     pub method: String,
     /// The path exactly as sent, still percent-encoded.
     pub path: String,
     /// The query string exactly as sent, without the question mark.
     pub raw_query: String,
-    /// Header names are lower case.
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /// When the request arrived.
+    pub at: Instant,
 }
 
 impl Seen {
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(n, _)| n == &name.to_ascii_lowercase())
-            .map(|(_, v)| v.as_str())
+        self.header_values(name).first().copied()
     }
 
     pub fn header_values(&self, name: &str) -> Vec<&str> {
@@ -44,6 +35,15 @@ impl Seen {
             .iter()
             .filter(|(n, _)| n.eq_ignore_ascii_case(name))
             .map(|(_, v)| v.as_str())
+            .collect()
+    }
+
+    /// The query as decoded name and value pairs, in the order sent.
+    pub fn query(&self) -> Vec<(String, String)> {
+        self.raw_query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .map(|(name, value)| (percent_decode(name), percent_decode(value)))
             .collect()
     }
 
@@ -55,106 +55,60 @@ impl Seen {
             .collect()
     }
 
-    /// The query as decoded name and value pairs, in the order sent.
-    pub fn query(&self) -> Vec<(String, String)> {
-        if self.raw_query.is_empty() {
-            return Vec::new();
-        }
-        self.raw_query
-            .split('&')
-            .map(|pair| {
-                let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-                (percent_decode(name), percent_decode(value))
-            })
-            .collect()
-    }
-
     /// The path and query as sent: what a proxy would echo.
     pub fn target(&self) -> String {
-        if self.raw_query.is_empty() {
-            self.path.clone()
-        } else {
-            format!("{}?{}", self.path, self.raw_query)
-        }
+        format!("{}?{}", self.path, self.raw_query)
     }
 }
 
-pub fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'+' => out.push(b' '),
-            b'%' if i + 3 <= bytes.len() => {
-                let hex = std::str::from_utf8(&bytes[i + 1..i + 3])
-                    .ok()
-                    .and_then(|h| u8::from_str_radix(h, 16).ok());
-                match hex {
-                    Some(byte) => {
-                        out.push(byte);
-                        i += 2;
-                    }
-                    None => out.push(b'%'),
-                }
+fn percent_decode(text: &str) -> String {
+    let mut bytes = text.bytes();
+    let mut out = Vec::new();
+    while let Some(byte) = bytes.next() {
+        out.push(match byte {
+            b'+' => b' ',
+            b'%' => {
+                let hex: Vec<u8> = bytes.by_ref().take(2).collect();
+                u8::from_str_radix(std::str::from_utf8(&hex).unwrap(), 16).expect("two hex digits")
             }
-            other => out.push(other),
-        }
-        i += 1;
+            other => other,
+        });
     }
-    String::from_utf8_lossy(&out).into_owned()
+    String::from_utf8(out).expect("UTF-8")
 }
 
 /// The answer to one request.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Reply {
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
     /// Wait this long before answering.
-    pub delay: Option<std::time::Duration>,
+    pub delay: Duration,
     /// Close the connection without answering.
     pub hang_up: bool,
 }
 
 impl Reply {
-    pub fn json(status: u16, body: impl Into<Vec<u8>>) -> Reply {
-        Reply {
-            status,
-            headers: vec![("Content-Type".into(), "application/json".into())],
-            body: body.into(),
-            delay: None,
-            hang_up: false,
-        }
-    }
-
-    pub fn text(status: u16, content_type: &str, body: impl Into<Vec<u8>>) -> Reply {
-        Reply {
-            status,
-            headers: vec![("Content-Type".into(), content_type.into())],
-            body: body.into(),
-            delay: None,
-            hang_up: false,
-        }
-    }
-
     pub fn status(status: u16) -> Reply {
         Reply {
             status,
-            headers: Vec::new(),
-            body: Vec::new(),
-            delay: None,
-            hang_up: false,
+            ..Reply::default()
         }
+    }
+
+    pub fn json(status: u16, body: impl Into<Vec<u8>>) -> Reply {
+        Reply {
+            body: body.into(),
+            ..Reply::status(status)
+        }
+        .header("Content-Type", "application/json")
     }
 
     pub fn hang_up() -> Reply {
         Reply {
-            status: 0,
-            headers: Vec::new(),
-            body: Vec::new(),
-            delay: None,
             hang_up: true,
+            ..Reply::default()
         }
     }
 
@@ -163,9 +117,22 @@ impl Reply {
         self
     }
 
-    pub fn after(mut self, delay: std::time::Duration) -> Reply {
-        self.delay = Some(delay);
+    pub fn after(mut self, delay: Duration) -> Reply {
+        self.delay = delay;
         self
+    }
+
+    /// The answer as it is sent. A reply that sets its own Content-Length keeps it, so a test
+    /// can promise more than the body holds.
+    pub fn encode(&self) -> Vec<u8> {
+        let mut head = format!("HTTP/1.1 {} Status\r\n", self.status);
+        for (name, value) in &self.headers {
+            head.push_str(&format!("{name}: {value}\r\n"));
+        }
+        if !head.contains("Content-Length") {
+            head.push_str(&format!("Content-Length: {}\r\n", self.body.len()));
+        }
+        [head.as_bytes(), b"\r\n", &self.body].concat()
     }
 }
 
@@ -192,10 +159,7 @@ impl TestServer {
         let handler: Arc<Handler> = Arc::new(handler);
         let log = seen.clone();
         let task = tokio::spawn(async move {
-            loop {
-                let Ok((stream, _)) = listener.accept().await else {
-                    return;
-                };
+            while let Ok((stream, _)) = listener.accept().await {
                 tokio::spawn(serve(stream, handler.clone(), log.clone()));
             }
         });
@@ -205,6 +169,11 @@ impl TestServer {
     /// A server that gives every request the same answer.
     pub async fn always(reply: Reply) -> TestServer {
         TestServer::start(move |_, _| reply.clone()).await
+    }
+
+    /// A server where reply N answers request N, and the last one answers every later request.
+    pub async fn scripted<const N: usize>(replies: [Reply; N]) -> TestServer {
+        TestServer::start(move |_, number| replies[number.min(N) - 1].clone()).await
     }
 
     /// Every request so far, in order.
@@ -223,104 +192,65 @@ impl Drop for TestServer {
     }
 }
 
+pub async fn sports_server() -> TestServer {
+    TestServer::always(Reply::json(200, SPORTS_BODY)).await
+}
+
 /// The address of a local port where nothing listens.
 pub async fn dead_url() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free local port");
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
-    url
+    format!("http://{}", listener.local_addr().unwrap())
 }
 
 async fn serve(mut stream: TcpStream, handler: Arc<Handler>, log: Arc<Mutex<Vec<Seen>>>) {
-    let mut buffer: Vec<u8> = Vec::new();
-    loop {
-        let Some(request) = read_request(&mut stream, &mut buffer).await else {
-            return;
-        };
+    let mut buffer = Vec::new();
+    while let Some(request) = read_request(&mut stream, &mut buffer).await {
         let number = {
             let mut seen = log.lock().unwrap();
             seen.push(request.clone());
             seen.len()
         };
         let reply = handler(&request, number);
-        if let Some(delay) = reply.delay {
-            tokio::time::sleep(delay).await;
-        }
-        if reply.hang_up {
+        tokio::time::sleep(reply.delay).await;
+        if reply.hang_up || stream.write_all(&reply.encode()).await.is_err() {
             return;
         }
-        let reason = match reply.status {
-            200 => "OK",
-            302 => "Found",
-            400 => "Bad Request",
-            401 => "Unauthorized",
-            403 => "Forbidden",
-            404 => "Not Found",
-            429 => "Too Many Requests",
-            500 => "Internal Server Error",
-            502 => "Bad Gateway",
-            503 => "Service Unavailable",
-            _ => "Status",
-        };
-        let mut head = format!(
-            "HTTP/1.1 {} {}\r\nContent-Length: {}\r\n",
-            reply.status,
-            reason,
-            reply.body.len()
-        );
-        for (name, value) in &reply.headers {
-            head.push_str(&format!("{name}: {value}\r\n"));
-        }
-        head.push_str("\r\n");
-        if stream.write_all(head.as_bytes()).await.is_err() || stream.write_all(&reply.body).await.is_err() {
-            return;
-        }
-        let _ = stream.flush().await;
     }
 }
 
 /// Reads one request from the connection. `None` when the client has closed it.
 pub async fn read_request(stream: &mut TcpStream, buffer: &mut Vec<u8>) -> Option<Seen> {
     let head_end = loop {
-        if let Some(pos) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
-            break pos;
+        if let Some(at) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+            break at + 4;
         }
-        let mut chunk = [0u8; 8192];
-        match stream.read(&mut chunk).await {
-            Ok(0) | Err(_) => return None,
-            Ok(n) => buffer.extend_from_slice(&chunk[..n]),
-        }
+        fill(stream, buffer).await?;
     };
-    let head = String::from_utf8_lossy(&buffer[..head_end]).into_owned();
-    let mut lines = head.split("\r\n");
+    let head = String::from_utf8(buffer.drain(..head_end).collect()).expect("an ASCII head");
+    let mut lines = head.trim_end().split("\r\n");
     let mut request_line = lines.next()?.split(' ');
-    let method = request_line.next()?.to_string();
-    let target = request_line.next()?.to_string();
-    let (path, raw_query) = target.split_once('?').unwrap_or((target.as_str(), ""));
-    let headers: Vec<(String, String)> = lines
-        .filter_map(|line| line.split_once(':'))
-        .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_string()))
-        .collect();
-    let length: usize = headers
-        .iter()
-        .find(|(n, _)| n == "content-length")
-        .and_then(|(_, v)| v.parse().ok())
-        .unwrap_or(0);
-    let body_start = head_end + 4;
-    while buffer.len() < body_start + length {
-        let mut chunk = [0u8; 8192];
-        match stream.read(&mut chunk).await {
-            Ok(0) | Err(_) => return None,
-            Ok(n) => buffer.extend_from_slice(&chunk[..n]),
-        }
-    }
-    let body = buffer[body_start..body_start + length].to_vec();
-    buffer.drain(..body_start + length);
-    Some(Seen {
-        method,
+    let (method, target) = (request_line.next()?, request_line.next()?);
+    let (path, raw_query) = target.split_once('?').unwrap_or((target, ""));
+    let mut seen = Seen {
+        method: method.to_string(),
         path: path.to_string(),
         raw_query: raw_query.to_string(),
-        headers,
-        body,
-    })
+        headers: lines
+            .filter_map(|line| line.split_once(": "))
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect(),
+        body: Vec::new(),
+        at: Instant::now(),
+    };
+    let length = seen.header("content-length").map_or(0, |v| v.parse().unwrap());
+    while buffer.len() < length {
+        fill(stream, buffer).await?;
+    }
+    seen.body = buffer.drain(..length).collect();
+    Some(seen)
+}
+
+/// Reads more bytes. `None` when the client has closed the connection.
+async fn fill(stream: &mut TcpStream, buffer: &mut Vec<u8>) -> Option<()> {
+    (stream.read_buf(buffer).await.ok()? > 0).then_some(())
 }

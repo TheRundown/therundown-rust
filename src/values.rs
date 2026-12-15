@@ -248,78 +248,58 @@ mod tests {
     use super::*;
 
     #[test]
-    fn number_or_string_round_trip() {
-        for text in [
-            "-110",
-            "1.91",
-            "0",
-            "135.5",
-            "\"10/11\"",
-            "\"135.0000\"",
-            "\"\"",
-            "18446744073709551615",
+    fn a_number_or_string_keeps_its_kind_and_every_digit() {
+        for (json, number, text) in [
+            ("-110", Some(-110.0), None),
+            ("1.91", Some(1.91), None),
+            ("18446744073709551615", Some(18446744073709551615.0), None),
+            (r#""135.0000""#, Some(135.0), Some("135.0000")),
+            (r#""10/11""#, None, Some("10/11")),
+            (r#""inf""#, None, Some("inf")),
+            (r#""""#, None, Some("")),
         ] {
-            let value: NumberOrString = serde_json::from_str(text).unwrap();
-            assert_eq!(serde_json::to_string(&value).unwrap(), text, "{text}");
+            let value: NumberOrString = serde_json::from_str(json).unwrap();
+            assert_eq!((value.as_f64(), value.as_str()), (number, text));
+            assert_eq!(value.is_number(), text.is_none());
+            assert_eq!(value.to_string(), text.unwrap_or(json));
+            assert_eq!(serde_json::to_string(&value).unwrap(), json);
         }
-        let n: NumberOrString = serde_json::from_str("-110").unwrap();
-        assert!(n.is_number());
-        assert_eq!(
-            (n.as_f64(), n.as_str(), n.to_string().as_str()),
-            (Some(-110.0), None, "-110")
-        );
-        let s: NumberOrString = serde_json::from_str("\"135.0000\"").unwrap();
-        assert!(!s.is_number());
-        assert_eq!(
-            (s.as_f64(), s.as_str(), s.to_string().as_str()),
-            (Some(135.0), Some("135.0000"), "135.0000")
-        );
-        let odds: NumberOrString = serde_json::from_str("\"10/11\"").unwrap();
-        assert_eq!(odds.as_f64(), None);
         assert_eq!(NumberOrString::from(1.5).to_string(), "1.5");
-        assert_eq!(NumberOrString::from(-110i64).to_string(), "-110");
-        assert_eq!(
-            NumberOrString::from("EVEN"),
-            NumberOrString::String("EVEN".into())
-        );
-        assert!(serde_json::from_str::<NumberOrString>("true").is_err());
-        assert!(serde_json::from_str::<NumberOrString>("[1]").is_err());
-        assert_eq!(
-            serde_json::from_str::<Option<NumberOrString>>("null").unwrap(),
-            None
-        );
+        assert!(NumberOrString::from(-110).is_number());
+        assert_eq!(NumberOrString::from(f64::NAN), "NaN".into());
+        assert_eq!(NumberOrString::from("a"), "a".to_string().into());
+        let err = serde_json::from_str::<NumberOrString>("true").unwrap_err();
+        assert!(err.to_string().contains("expected a number or a string"), "{err}");
     }
 
     #[test]
-    fn int_or_string_round_trip() {
-        for text in ["8611029633", "-5", "0", "\"abc\"", "\"2026\""] {
-            let value: IntOrString = serde_json::from_str(text).unwrap();
-            assert_eq!(serde_json::to_string(&value).unwrap(), text, "{text}");
+    fn an_int_or_string_keeps_its_kind_and_every_digit() {
+        for (json, number, text, encoded) in [
+            ("8611029633", Some(8_611_029_633), None, "8611029633"),
+            (r#""2026""#, Some(2026), Some("2026"), r#""2026""#),
+            (r#""abc""#, None, Some("abc"), r#""abc""#),
+            // A whole number may come with a fraction, and one that does not fit becomes text.
+            ("12.0", Some(12), None, "12"),
+            ("12.5", None, Some("12.5"), r#""12.5""#),
+            (
+                "18446744073709551615",
+                None,
+                Some("18446744073709551615"),
+                r#""18446744073709551615""#,
+            ),
+        ] {
+            let value: IntOrString = serde_json::from_str(json).unwrap();
+            assert_eq!((value.as_i64(), value.as_str()), (number, text));
+            assert_eq!(value.to_string(), text.unwrap_or(encoded));
+            assert_eq!(serde_json::to_string(&value).unwrap(), encoded);
         }
-        assert_eq!(
-            serde_json::from_str::<IntOrString>("2026").unwrap().as_i64(),
-            Some(2026)
+        assert_eq!(IntOrString::from(7).as_i64(), Some(7));
+        assert_eq!(IntOrString::from("a"), "a".to_string().into());
+        let err = serde_json::from_str::<IntOrString>("true").unwrap_err();
+        assert!(
+            err.to_string().contains("expected an integer or a string"),
+            "{err}"
         );
-        assert_eq!(
-            serde_json::from_str::<IntOrString>("\"2026\"").unwrap().as_i64(),
-            Some(2026)
-        );
-        assert_eq!(
-            serde_json::from_str::<IntOrString>("\"abc\"").unwrap().as_i64(),
-            None
-        );
-        assert_eq!(
-            serde_json::from_str::<IntOrString>("12.0").unwrap(),
-            IntOrString::Int(12)
-        );
-        assert_eq!(
-            serde_json::from_str::<IntOrString>("18446744073709551615")
-                .unwrap()
-                .to_string(),
-            "18446744073709551615"
-        );
-        assert_eq!(IntOrString::from(7).to_string(), "7");
-        assert!(serde_json::from_str::<IntOrString>("false").is_err());
     }
 
     #[derive(Debug, Default, serde::Deserialize)]
