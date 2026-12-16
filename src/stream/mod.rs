@@ -60,7 +60,7 @@ use tokio::sync::mpsc;
 
 use crate::client::Client;
 use crate::error::Result;
-use crate::query::Query;
+use crate::query::{csv, Query};
 use connection::Shared;
 
 pub use messages::{
@@ -232,14 +232,7 @@ impl Streams<'_> {
     pub fn markets(&self) -> MarketsStreamRequest {
         MarketsStreamRequest {
             client: self.client.clone(),
-            sport_ids: Vec::new(),
-            event_ids: Vec::new(),
-            market_ids: Vec::new(),
-            affiliate_ids: Vec::new(),
-            main_line: false,
-            include_live: None,
-            exclude_liquidity_only: false,
-            exclude_alternates_affiliate_ids: Vec::new(),
+            query: Query::default(),
             options: StreamOptions::default(),
         }
     }
@@ -279,11 +272,7 @@ impl Streams<'_> {
     pub fn v1(&self) -> V1StreamRequest {
         V1StreamRequest {
             client: self.client.clone(),
-            affiliate_ids: Vec::new(),
-            sport_ids: Vec::new(),
-            event_ids: Vec::new(),
-            date: None,
-            v2_prices: None,
+            query: Query::default(),
             options: StreamOptions::default(),
         }
     }
@@ -294,65 +283,60 @@ impl Streams<'_> {
 #[must_use = "a stream request does nothing until connect is called"]
 pub struct MarketsStreamRequest {
     client: Client,
-    sport_ids: Vec<i64>,
-    event_ids: Vec<String>,
-    market_ids: Vec<i64>,
-    affiliate_ids: Vec<i64>,
-    main_line: bool,
-    include_live: Option<bool>,
-    exclude_liquidity_only: bool,
-    exclude_alternates_affiliate_ids: Vec<i64>,
+    query: Query,
     options: StreamOptions,
 }
 
 impl MarketsStreamRequest {
     /// Keeps updates for these sports.
     pub fn sport_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.sport_ids = value.into_iter().collect();
+        self.query.set("sport_ids", csv(value));
         self
     }
 
     /// Keeps updates for these events.
     pub fn event_ids<S: Into<String>>(mut self, value: impl IntoIterator<Item = S>) -> Self {
-        self.event_ids = value.into_iter().map(Into::into).collect();
+        self.query
+            .set("event_ids", csv(value.into_iter().map(Into::<String>::into)));
         self
     }
 
     /// Keeps updates for these markets. A pre-game ID also matches its in-play twin (1, 2, 3
     /// also match 41, 42, 43) unless `include_live(false)` is set.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.market_ids = value.into_iter().collect();
+        self.query.set("market_ids", csv(value));
         self
     }
 
     /// Keeps updates from these sportsbooks.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.affiliate_ids = value.into_iter().collect();
+        self.query.set("affiliate_ids", csv(value));
         self
     }
 
     /// Delivers main lines and leaves alternate lines out.
     pub fn main_line(mut self, value: bool) -> Self {
-        self.main_line = value;
+        self.query.set("main_line", if value { "true" } else { "" });
         self
     }
 
     /// Set to `false` to stop pre-game market IDs from also matching their in-play twins.
     pub fn include_live(mut self, value: bool) -> Self {
-        self.include_live = Some(value);
+        self.query.set("include_live", value.to_string());
         self
     }
 
     /// Skips updates where the size changed and the price did not.
     pub fn exclude_liquidity_only(mut self, value: bool) -> Self {
-        self.exclude_liquidity_only = value;
+        self.query
+            .set("exclude_liquidity_only", if value { "true" } else { "" });
         self
     }
 
     /// Lists sportsbooks whose alternate-line updates are skipped while that book has an open
     /// main line for the same market.
     pub fn exclude_alternates_affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.exclude_alternates_affiliate_ids = value.into_iter().collect();
+        self.query.set("exclude_alternates_affiliate_ids", csv(value));
         self
     }
 
@@ -363,19 +347,14 @@ impl MarketsStreamRequest {
     /// no key, with an [`ApiError`](crate::ApiError) when the API refuses the key or the plan,
     /// and with a [`ConnectionError`](crate::ConnectionError) when no connection could be made.
     pub async fn connect(self) -> Result<Stream> {
-        let mut query = Query::default();
-        query.ints("sport_ids", &self.sport_ids);
-        query.strs("event_ids", &self.event_ids);
-        query.ints("market_ids", &self.market_ids);
-        query.ints("affiliate_ids", &self.affiliate_ids);
-        query.flag_true("main_line", self.main_line);
-        query.scalar("include_live", self.include_live);
-        query.flag_true("exclude_liquidity_only", self.exclude_liquidity_only);
-        query.ints(
-            "exclude_alternates_affiliate_ids",
-            &self.exclude_alternates_affiliate_ids,
-        );
-        Stream::open(&self.client, "/api/v2/ws/markets", query, false, self.options).await
+        Stream::open(
+            &self.client,
+            "/api/v2/ws/markets",
+            self.query,
+            false,
+            self.options,
+        )
+        .await
     }
 }
 
@@ -386,11 +365,7 @@ stream_options!(MarketsStreamRequest);
 #[must_use = "a stream request does nothing until connect is called"]
 pub struct V1StreamRequest {
     client: Client,
-    affiliate_ids: Vec<i64>,
-    sport_ids: Vec<i64>,
-    event_ids: Vec<String>,
-    date: Option<String>,
-    v2_prices: Option<bool>,
+    query: Query,
     options: StreamOptions,
 }
 
@@ -398,46 +373,39 @@ impl V1StreamRequest {
     /// Keeps messages from these sportsbooks. Include 0 to keep score messages when filtering
     /// by sportsbook.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.affiliate_ids = value.into_iter().collect();
+        self.query.set("affiliate_ids", csv(value));
         self
     }
 
     /// Keeps V1 messages for these sports.
     pub fn sport_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.sport_ids = value.into_iter().collect();
+        self.query.set("sport_ids", csv(value));
         self
     }
 
     /// Keeps messages for these events.
     pub fn event_ids<S: Into<String>>(mut self, value: impl IntoIterator<Item = S>) -> Self {
-        self.event_ids = value.into_iter().map(Into::into).collect();
+        self.query
+            .set("event_ids", csv(value.into_iter().map(Into::<String>::into)));
         self
     }
 
     /// Keeps V1 line messages whose event date matches this day, formatted `YYYY-MM-DD`.
     pub fn date(mut self, value: impl Into<String>) -> Self {
-        self.date = Some(value.into());
+        self.query.set("date", value);
         self
     }
 
     /// Set to `false` to leave out the V2 `market_price` messages this stream also carries.
     pub fn v2_prices(mut self, value: bool) -> Self {
-        self.v2_prices = Some(value);
+        self.query.set("v2_prices", if value { "" } else { "0" });
         self
     }
 
     /// Opens the stream. It returns once the stream is connected. See
     /// [`MarketsStreamRequest::connect`] for the errors.
     pub async fn connect(self) -> Result<Stream> {
-        let mut query = Query::default();
-        query.ints("affiliate_ids", &self.affiliate_ids);
-        query.ints("sport_ids", &self.sport_ids);
-        query.strs("event_ids", &self.event_ids);
-        query.text("date", self.date.as_deref());
-        if self.v2_prices == Some(false) {
-            query.add("v2_prices", "0");
-        }
-        Stream::open(&self.client, "/api/v1/ws", query, true, self.options).await
+        Stream::open(&self.client, "/api/v1/ws", self.query, true, self.options).await
     }
 }
 

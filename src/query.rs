@@ -13,6 +13,13 @@ impl Query {
         self.pairs.push((name.to_string(), value.into()));
     }
 
+    /// Puts a parameter in place of an earlier one of the same name. An empty value only takes
+    /// the earlier one out.
+    pub(crate) fn set(&mut self, name: &str, value: impl Into<String>) {
+        self.pairs.retain(|(known, _)| known != name);
+        self.text(name, Some(&value.into()));
+    }
+
     /// Adds a text parameter. `None` and an empty string add nothing.
     pub(crate) fn text(&mut self, name: &str, value: Option<&str>) {
         if let Some(value) = value.filter(|v| !v.is_empty()) {
@@ -44,20 +51,14 @@ impl Query {
     /// Adds a list sent as one comma-separated value. An empty list adds nothing.
     pub(crate) fn ints(&mut self, name: &str, values: &[i64]) {
         if !values.is_empty() {
-            self.add(
-                name,
-                values.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
-            );
+            self.add(name, csv(values));
         }
     }
 
     /// Adds a list sent as one comma-separated value. An empty list adds nothing.
     pub(crate) fn strs<T: AsRef<str>>(&mut self, name: &str, values: &[T]) {
         if !values.is_empty() {
-            self.add(
-                name,
-                values.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(","),
-            );
+            self.add(name, csv(values.iter().map(AsRef::as_ref)));
         }
     }
 
@@ -85,6 +86,12 @@ impl Query {
         }
         out
     }
+}
+
+/// A list as the API reads it: one comma-separated value.
+pub(crate) fn csv<T: ToString>(values: impl IntoIterator<Item = T>) -> String {
+    let values: Vec<_> = values.into_iter().map(|value| value.to_string()).collect();
+    values.join(",")
 }
 
 /// Percent-encodes text for a query string or a path segment. Letters, digits and `-._~` stay
