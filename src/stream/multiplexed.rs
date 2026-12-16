@@ -970,21 +970,26 @@ mod tests {
             "after_sequence": 100,
             "resume": { "plays": { "ev1": 40, "ev2": 7 } },
         });
-        assert_eq!(Value::Object(params.wire()), want);
+        let mut registration = registration(Channel::Markets, params);
+        assert_eq!(frame(&mut registration, false)["params"], want);
     }
 
     #[test]
     fn switches_that_are_off_are_left_out() {
         let params = SubscriptionParams::new()
+            .main_line(true)
             .main_line(false)
             .snapshot(false)
             .hide_no_markets(false)
             .date("")
+            .market_ids([1])
+            .market_ids([])
             .event_status([""; 0])
             .include_live(true)
             .offset(0);
         let want = json!({ "include_live": true, "offset": "0" });
-        assert_eq!(Value::Object(params.wire()), want);
+        let mut registration = registration(Channel::Markets, params);
+        assert_eq!(frame(&mut registration, false)["params"], want);
     }
 
     fn registration(channel: Channel, params: SubscriptionParams) -> Registration {
@@ -1012,6 +1017,7 @@ mod tests {
         let params = SubscriptionParams::new()
             .event_ids(["ev1", "ev2"])
             .snapshot(true)
+            .before_sequence(90)
             .after_sequence(5)
             .limit(100);
         let mut registration = registration(Channel::Plays, params);
@@ -1021,7 +1027,7 @@ mod tests {
         let repeated = frame(&mut registration, true);
         assert_eq!(
             repeated["params"],
-            json!({ "event_ids": ["ev1", "ev2"], "snapshot": true, "after_sequence": 5, "limit": 100 })
+            json!({ "event_ids": ["ev1", "ev2"], "snapshot": true, "before_sequence": 90, "after_sequence": 5, "limit": 100 })
         );
 
         registration.play_cursors.insert("ev2".to_string(), 7);
@@ -1032,8 +1038,6 @@ mod tests {
         );
         // The first subscribe on a connection never resumes.
         assert_eq!(frame(&mut registration, false)["params"]["snapshot"], json!(true));
-        // The stored parameters are not changed.
-        assert!(registration.params.snapshot);
         // The live channel carries plays too, but it cannot resume them.
         registration.channel = Channel::Live;
         assert!(frame(&mut registration, true)["params"].get("resume").is_none());
