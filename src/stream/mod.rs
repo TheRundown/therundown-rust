@@ -61,7 +61,8 @@ use tokio::sync::mpsc;
 use crate::client::Client;
 use crate::error::Result;
 use crate::query::{csv, Query};
-use connection::{Hooks, Shared};
+use connection::Shared;
+use multiplexed::Mux;
 
 pub use messages::{
     EventsSnapshotFrame, FuturesSnapshotFrame, GameStatsDelta, GameStatsMessage, HeartbeatMessage,
@@ -430,9 +431,9 @@ impl Stream {
         query: Query,
         v1: bool,
         options: StreamOptions,
-        hooks: Option<Arc<dyn Hooks>>,
+        mux: Option<Arc<Mux>>,
     ) -> Result<Stream> {
-        let (shared, receiver) = connection::start(client, path, query, v1, options, hooks)?;
+        let (shared, receiver) = connection::start(client, path, query, v1, options, mux)?;
         // The handle exists before the wait: if the caller gives up, dropping it ends the stream.
         let stream = Stream {
             shared,

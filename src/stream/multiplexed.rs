@@ -14,7 +14,7 @@ use crate::client::Client;
 use crate::enums::ParticipantType;
 use crate::error::{Error, Result, StreamActionError};
 use crate::query::{csv, Query};
-use crate::stream::connection::{lock, Hooks, Outbox};
+use crate::stream::connection::{lock, Outbox};
 use crate::stream::messages::{FrameHead, StreamMessage};
 use crate::stream::{GapCallback, Stream, StreamGap, StreamOptions, StreamState};
 use crate::transport::human;
@@ -325,9 +325,9 @@ impl MultiplexedStreamRequest {
                 outbox: Some(mpsc::unbounded_channel().0),
             }),
         });
-        let hooks = Some(mux.clone() as Arc<dyn Hooks>);
         let query = Query::default();
-        let stream = Stream::open(&self.client, "/api/v2/ws", query, false, self.options, hooks).await?;
+        let shared = Some(mux.clone());
+        let stream = Stream::open(&self.client, "/api/v2/ws", query, false, self.options, shared).await?;
         Ok(MultiplexedStream { stream, mux })
     }
 }
@@ -578,7 +578,7 @@ impl Registry {
 }
 
 /// The subscriptions of one multiplexed stream.
-struct Mux {
+pub(crate) struct Mux {
     subscribe_timeout: Duration,
     on_gap: Option<GapCallback>,
     registry: Mutex<Registry>,
@@ -685,12 +685,11 @@ impl Mux {
         }
         registry.request(action, Some(id), params)
     }
-}
 
-impl Hooks for Mux {
-    /// Subscribes again on a new connection. A `subscribe` made at this moment waits for the
-    /// lock: either it is one of these, or it finds the new outbox and sends its own frame.
-    fn connected(&self, outbox: Outbox) {
+    /// Subscribes again on a new connection, before any of its messages is read. A `subscribe`
+    /// made at this moment waits for the lock: either it is one of these, or it finds the new
+    /// outbox and sends its own frame.
+    pub(crate) fn connected(&self, outbox: Outbox) {
         let mut registry = lock(&self.registry);
         // The stream may have ended while the connection was made.
         if registry.outbox.is_some() {
@@ -701,8 +700,9 @@ impl Hooks for Mux {
         }
     }
 
-    /// Follows the subscriptions through the frames the server sends.
-    fn frame(&self, head: &FrameHead, message: &StreamMessage) {
+    /// Follows the subscriptions through the frames the server sends. It sees each one before the
+    /// caller does.
+    pub(crate) fn frame(&self, head: &FrameHead, message: &StreamMessage) {
         let mut gap = None;
         {
             let mut registry = lock(&self.registry);
@@ -769,8 +769,9 @@ impl Hooks for Mux {
         }
     }
 
-    /// Fails the subscribes still waiting when the stream ends.
-    fn ended(&self, reason: Option<&str>) {
+    /// Fails the subscribes still waiting when the stream ends: with the reason, or without one
+    /// after a close.
+    pub(crate) fn ended(&self, reason: Option<&str>) {
         let mut registry = lock(&self.registry);
         registry.outbox = None;
         let message = match reason {

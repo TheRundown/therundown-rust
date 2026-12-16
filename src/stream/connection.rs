@@ -23,7 +23,8 @@ use crate::client::{Client, Config};
 use crate::error::{redact, ApiError, ConnectionError, Error, RateLimitType, Result, StreamEndedError};
 use crate::query::Query;
 use crate::response::ResponseMeta;
-use crate::stream::messages::{decode_frame, FrameHead, StreamMessage};
+use crate::stream::messages::{decode_frame, StreamMessage};
+use crate::stream::multiplexed::Mux;
 use crate::stream::{StreamCloseInfo, StreamOptions, StreamState};
 use crate::transport::{api_error, backoff, human, key_header, KEY_HEADER, USER_AGENT_VALUE};
 
@@ -52,17 +53,6 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Takes the frames to send on one connection. It fails once that connection has ended.
 pub(crate) type Outbox = mpsc::UnboundedSender<String>;
 
-/// What the multiplexed stream needs to know about the connection.
-pub(crate) trait Hooks: Send + Sync {
-    /// Runs each time a connection opens, before any of its messages is read. What is in the
-    /// outbox by then is sent first.
-    fn connected(&self, outbox: Outbox);
-    /// Runs for every message, before it is queued.
-    fn frame(&self, head: &FrameHead, message: &StreamMessage);
-    /// Runs once, when the stream ends: with the reason, or `None` after a close.
-    fn ended(&self, reason: Option<&str>);
-}
-
 /// Where a stream is, read and written as one value.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Status {
@@ -86,7 +76,8 @@ pub(crate) struct Shared {
     end: Mutex<End>,
     /// True once the task has returned.
     finished: watch::Sender<bool>,
-    hooks: Option<Arc<dyn Hooks>>,
+    /// The subscriptions of a multiplexed stream.
+    mux: Option<Arc<Mux>>,
 }
 
 impl Shared {
@@ -128,8 +119,8 @@ impl Shared {
             error,
         };
         drop(end);
-        if let Some(hooks) = &self.hooks {
-            hooks.ended(reason.as_deref());
+        if let Some(mux) = &self.mux {
+            mux.ended(reason.as_deref());
         }
     }
 
@@ -173,7 +164,7 @@ pub(crate) fn start(
     mut query: Query,
     v1: bool,
     options: StreamOptions,
-    hooks: Option<Arc<dyn Hooks>>,
+    mux: Option<Arc<Mux>>,
 ) -> Result<(Arc<Shared>, mpsc::Receiver<StreamMessage>)> {
     if let Some(problem) = &options.invalid {
         return Err(Error::invalid(problem.clone()));
@@ -197,7 +188,7 @@ pub(crate) fn start(
         status: watch::Sender::new(status),
         end: Mutex::new(End::default()),
         finished: watch::Sender::new(false),
-        hooks,
+        mux,
     });
     let runner = Runner {
         shared: shared.clone(),
@@ -397,8 +388,8 @@ impl Runner {
         let opened_at = Some(Instant::now());
         let reconnected = self.shared.status().ever_opened;
         let (outbox, frames) = mpsc::unbounded_channel();
-        if let Some(hooks) = &self.shared.hooks {
-            hooks.connected(outbox);
+        if let Some(mux) = &self.shared.mux {
+            mux.connected(outbox);
         }
         // When the stream has ended meanwhile, `read` hangs up at once.
         if self.shared.enter(StreamState::Open) {
@@ -546,8 +537,8 @@ impl Runner {
         let Some((head, message)) = decode_frame(text, self.v1) else {
             return true;
         };
-        if let Some(hooks) = &self.shared.hooks {
-            hooks.frame(&head, &message);
+        if let Some(mux) = &self.shared.mux {
+            mux.frame(&head, &message);
         }
         if matches!(message, StreamMessage::Heartbeat(_)) && !self.shared.options.heartbeats {
             return true;
