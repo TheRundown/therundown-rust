@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use support::server::Reply;
-use support::ws::{message, WsConn, WsServer};
+use support::ws::{error, message, WsConn, WsServer};
 use support::{invalid, until, within};
 use therundown::stream::{
     Channel, MultiplexedStream, MultiplexedStreamRequest, StreamState, Subscription, SubscriptionParams,
@@ -419,6 +419,25 @@ async fn the_stream_ends_while_a_subscribe_waits() {
         let again = stream.subscribe(Channel::Markets, params()).await;
         assert!(matches!(again, Err(Error::StreamClosed)), "{again:?}");
     }
+}
+
+/// The server says why it ends the stream and hangs up while requests are being written. They
+/// fail, and the reason still counts: reconnecting would go against what the server asked.
+#[tokio::test]
+async fn a_failed_write_does_not_hide_why_the_stream_ended() {
+    let server = WsServer::start().await;
+    let (stream, connection) = open(&server, |request| request).await;
+    connection.close(1008, "quota_exceeded:do_not_reconnect_until_reset");
+    connection.drop_connection();
+    while stream.request_usage().is_ok() {
+        tokio::task::yield_now().await;
+    }
+    let err = error(stream.next()).await;
+    assert!(
+        matches!(&err, Error::StreamEnded(ended) if ended.code == 1008),
+        "{err:?}"
+    );
+    assert_eq!(server.request_count(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

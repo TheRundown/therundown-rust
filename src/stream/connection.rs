@@ -23,7 +23,8 @@ use crate::client::{Client, Config};
 use crate::error::{redact, ApiError, ConnectionError, Error, RateLimitType, Result, StreamEndedError};
 use crate::query::Query;
 use crate::response::ResponseMeta;
-use crate::stream::messages::{decode_frame, FrameHead, StreamMessage};
+use crate::stream::messages::{decode_frame, StreamMessage};
+use crate::stream::multiplexed::Mux;
 use crate::stream::{StreamCloseInfo, StreamOptions, StreamState};
 use crate::transport::{api_error, backoff, human, key_header, KEY_HEADER, USER_AGENT_VALUE};
 
@@ -42,7 +43,6 @@ const HANG_UP_TIMEOUT: Duration = Duration::from_secs(1);
 const ABNORMAL: u16 = 1006;
 /// The WebSocket close code for a close frame that carried no code.
 const NO_STATUS: u16 = 1005;
-const NORMAL: u16 = 1000;
 
 /// Locks a mutex. A panic elsewhere while the lock was held does not make the data unusable:
 /// every update made under these locks is complete before anything can panic.
@@ -50,81 +50,39 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What the multiplexed stream needs to know about the connection.
-pub(crate) trait Hooks: Send + Sync {
-    /// Runs each time a connection opens, before any of its messages is read. It returns the
-    /// frames to send first.
-    fn connected(&self, generation: u64, reconnected: bool) -> Vec<String>;
-    /// Runs for every message, before it is queued.
-    fn frame(&self, head: &FrameHead, message: &StreamMessage);
-    /// Runs once, when the stream ends: with the reason, or `None` after a close.
-    fn ended(&self, reason: Option<&str>);
-}
+/// Takes the frames to send on one connection. It fails once that connection has ended.
+pub(crate) type Outbox = mpsc::UnboundedSender<String>;
 
 /// Where a stream is, read and written as one value.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Status {
     pub(crate) phase: StreamState,
-    /// The number of the current connection. It goes up by one with each connection.
-    pub(crate) generation: u64,
     pub(crate) ever_opened: bool,
 }
 
 /// How a stream ended.
 #[derive(Default)]
 struct End {
-    closed: bool,
     by_user: bool,
     /// Why the stream ended. `next` hands it out once.
     error: Option<Error>,
 }
 
-/// A frame to send, and the connection it was meant for.
-struct Command {
-    generation: u64,
-    text: String,
-}
-
 /// The state a stream's handle and its background task share.
 pub(crate) struct Shared {
-    pub(crate) options: StreamOptions,
+    options: StreamOptions,
     key: String,
     status: watch::Sender<Status>,
     end: Mutex<End>,
-    /// True once the stream is closing. It wakes the task wherever it waits.
-    closing: watch::Sender<bool>,
     /// True once the task has returned.
     finished: watch::Sender<bool>,
-    commands: mpsc::UnboundedSender<Command>,
-    hooks: Mutex<Option<Arc<dyn Hooks>>>,
+    /// The subscriptions of a multiplexed stream.
+    mux: Option<Arc<Mux>>,
 }
 
 impl Shared {
     pub(crate) fn status(&self) -> Status {
         *self.status.borrow()
-    }
-
-    /// The number of the open connection, or `None` when the stream is not connected.
-    pub(crate) fn open_generation(&self) -> Option<u64> {
-        let status = self.status();
-        (status.phase == StreamState::Open).then_some(status.generation)
-    }
-
-    /// Queues a frame for one connection. The task drops it if that connection has gone.
-    pub(crate) fn send(&self, generation: u64, text: String) -> bool {
-        self.commands.send(Command { generation, text }).is_ok()
-    }
-
-    /// Queues a frame for the open connection. False when the stream is not connected.
-    pub(crate) fn send_now(&self, text: String) -> bool {
-        match self.open_generation() {
-            Some(generation) => self.send(generation, text),
-            None => false,
-        }
-    }
-
-    pub(crate) fn is_closed(&self) -> bool {
-        lock(&self.end).closed
     }
 
     pub(crate) fn closed_by_user(&self) -> bool {
@@ -136,43 +94,43 @@ impl Shared {
         lock(&self.end).error.take()
     }
 
-    /// Ends the stream. It reports whether this call was the one that ended it.
-    fn shutdown(&self, error: Option<Error>, by_user: bool) -> bool {
+    /// Moves the stream to a phase, unless it has ended. It reports whether it did.
+    fn enter(&self, phase: StreamState) -> bool {
+        self.status.send_if_modified(|status| {
+            let alive = status.phase != StreamState::Closed;
+            if alive {
+                status.phase = phase;
+                status.ever_opened |= phase == StreamState::Open;
+            }
+            alive
+        })
+    }
+
+    /// Ends the stream: with an error, and then messages already received can still be read
+    /// first, or without one because its owner asked, and then they are dropped.
+    pub(crate) fn end(&self, error: Option<Error>) {
+        let reason = error.as_ref().map(Error::to_string);
         let mut end = lock(&self.end);
-        if end.closed {
-            return false;
+        if !self.enter(StreamState::Closed) {
+            return;
         }
-        end.closed = true;
-        end.by_user = by_user;
-        end.error = error;
-        self.status
-            .send_modify(|status| status.phase = StreamState::Closed);
+        *end = End {
+            by_user: error.is_none(),
+            error,
+        };
         drop(end);
-        self.closing.send_replace(true);
-        true
-    }
-
-    fn ended(&self, reason: Option<&str>) {
-        // Taking the hooks out also breaks the reference cycle with the multiplexed stream.
-        let hooks = lock(&self.hooks).take();
-        if let Some(hooks) = hooks {
-            hooks.ended(reason);
+        if let Some(mux) = &self.mux {
+            mux.ended(reason.as_deref());
         }
     }
 
-    /// Ends the stream with an error. Messages already received can still be read first.
-    pub(crate) fn fail(&self, error: Error) {
-        let reason = error.to_string();
-        if self.shutdown(Some(error), false) {
-            self.ended(Some(&reason));
-        }
-    }
-
-    /// Ends the stream because its owner asked. Messages not yet read are dropped.
-    pub(crate) fn close(&self) {
-        if self.shutdown(None, true) {
-            self.ended(None);
-        }
+    /// Waits until the stream has ended. It is a function of its own because the guard that the
+    /// wait gives back must not be held across an `await`.
+    async fn ended(&self) {
+        let mut status = self.status.subscribe();
+        let _ = status
+            .wait_for(|status| status.phase == StreamState::Closed)
+            .await;
     }
 
     /// Waits until the background task has returned, for at most `limit`.
@@ -180,36 +138,6 @@ impl Shared {
         let mut finished = self.finished.subscribe();
         let _ = tokio::time::timeout(limit, finished.wait_for(|done| *done)).await;
     }
-
-    /// Marks a new connection open. `None` when the stream has ended meanwhile.
-    fn set_open(&self) -> Option<(u64, bool)> {
-        let end = lock(&self.end);
-        if end.closed {
-            return None;
-        }
-        let mut opened = (0, false);
-        self.status.send_modify(|status| {
-            opened = (status.generation + 1, status.ever_opened);
-            status.generation += 1;
-            status.ever_opened = true;
-            status.phase = StreamState::Open;
-        });
-        Some(opened)
-    }
-
-    fn set_reconnecting(&self) {
-        let end = lock(&self.end);
-        if !end.closed {
-            self.status
-                .send_modify(|status| status.phase = StreamState::Reconnecting);
-        }
-    }
-}
-
-/// Waits until the stream is closing. The watch guard is dropped before this returns, so the
-/// future that awaits it stays `Send`.
-async fn closing_signal(closing: &mut watch::Receiver<bool>) {
-    let _ = closing.wait_for(|closing| *closing).await;
 }
 
 /// Sets the `finished` flag when the task returns, however it returns.
@@ -219,30 +147,25 @@ impl Drop for Finished {
     fn drop(&mut self) {
         // The task ends the stream before it returns. If the stream is still alive here, the
         // task panicked, most likely in a callback. Ending the stream makes `next` report it.
-        self.0.fail(Error::StreamEnded(StreamEndedError {
+        self.0.end(Some(Error::StreamEnded(StreamEndedError {
             code: ABNORMAL,
             reason: String::new(),
             message: Some("therundown: the stream stopped because its background task panicked".to_string()),
-        }));
+        })));
         self.0.finished.send_replace(true);
     }
 }
 
-/// A stream that is ready to connect.
-pub(crate) struct Prepared {
-    pub(crate) shared: Arc<Shared>,
-    runner: Runner,
-    receiver: mpsc::Receiver<StreamMessage>,
-}
-
-/// Checks the settings and builds a stream, without connecting.
-pub(crate) fn prepare(
+/// Checks the settings and starts the background task of a stream. It returns the state they
+/// share and the receiving end of the message queue.
+pub(crate) fn start(
     client: &Client,
     path: &'static str,
     mut query: Query,
     v1: bool,
     options: StreamOptions,
-) -> Result<Prepared> {
+    mux: Option<Arc<Mux>>,
+) -> Result<(Arc<Shared>, mpsc::Receiver<StreamMessage>)> {
     if let Some(problem) = &options.invalid {
         return Err(Error::invalid(problem.clone()));
     }
@@ -255,11 +178,8 @@ pub(crate) fn prepare(
     query.extend(&config.query);
     let target = Target::new(config, path, query, &key)?;
     let (sender, receiver) = mpsc::channel(options.buffer);
-    let (commands, command_queue) = mpsc::unbounded_channel();
-    let (closing, closing_seen) = watch::channel(false);
     let status = Status {
         phase: StreamState::Connecting,
-        generation: 0,
         ever_opened: false,
     };
     let shared = Arc::new(Shared {
@@ -267,55 +187,26 @@ pub(crate) fn prepare(
         key,
         status: watch::Sender::new(status),
         end: Mutex::new(End::default()),
-        closing,
         finished: watch::Sender::new(false),
-        commands,
-        hooks: Mutex::new(None),
+        mux,
     });
     let runner = Runner {
         shared: shared.clone(),
-        hooks: None,
         sender,
-        commands: command_queue,
-        closing: closing_seen,
         target,
         v1,
     };
-    Ok(Prepared {
-        shared,
-        runner,
-        receiver,
-    })
-}
-
-impl Prepared {
-    /// Starts the background task. It returns the receiving end of the message queue.
-    pub(crate) fn spawn(self, hooks: Option<Arc<dyn Hooks>>) -> mpsc::Receiver<StreamMessage> {
-        let Prepared {
-            shared,
-            mut runner,
-            receiver,
-        } = self;
-        *lock(&shared.hooks) = hooks.clone();
-        runner.hooks = hooks;
-        tokio::spawn(runner.run());
-        receiver
-    }
+    tokio::spawn(runner.run());
+    Ok((shared, receiver))
 }
 
 /// Waits until the first connection is open. It returns the error that ended the stream when
 /// it never opened.
 pub(crate) async fn wait_open(shared: &Shared) -> Result<()> {
     let mut status = shared.status.subscribe();
-    let opened = match status
-        .wait_for(|status| status.ever_opened || status.phase == StreamState::Closed)
-        .await
-    {
-        // The stream may have opened and failed at once. Then the error waits in `next`.
-        Ok(status) => status.ever_opened,
-        Err(_) => false,
-    };
-    if opened {
+    let settled = status.wait_for(|status| status.ever_opened || status.phase == StreamState::Closed);
+    // The stream may have opened and failed at once. Then the error waits in `next`.
+    if settled.await.is_ok_and(|status| status.ever_opened) {
         return Ok(());
     }
     Err(shared.take_end_error().unwrap_or(Error::StreamClosed))
@@ -414,7 +305,7 @@ type Connection = WebSocketStream<Box<dyn Socket>>;
 pub(crate) struct CloseEvent {
     pub(crate) code: u16,
     pub(crate) reason: String,
-    pub(crate) was_open: bool,
+    /// When the connection opened, if it did.
     pub(crate) opened_at: Option<Instant>,
     /// Set when the API answered the connection attempt with an error status.
     pub(crate) refusal: Option<Box<ApiError>>,
@@ -425,13 +316,6 @@ pub(crate) struct CloseEvent {
 }
 
 impl CloseEvent {
-    fn normal() -> CloseEvent {
-        CloseEvent {
-            code: NORMAL,
-            ..CloseEvent::default()
-        }
-    }
-
     fn abnormal(cause: impl Into<String>) -> CloseEvent {
         CloseEvent {
             code: ABNORMAL,
@@ -444,10 +328,7 @@ impl CloseEvent {
 /// The background task of one stream.
 struct Runner {
     shared: Arc<Shared>,
-    hooks: Option<Arc<dyn Hooks>>,
     sender: mpsc::Sender<StreamMessage>,
-    commands: mpsc::UnboundedReceiver<Command>,
-    closing: watch::Receiver<bool>,
     target: Target,
     /// The legacy stream, where a message of an unknown type is a V1 line change.
     v1: bool,
@@ -455,15 +336,14 @@ struct Runner {
 
 impl Runner {
     /// Connects, reads and reconnects until the stream ends.
-    async fn run(mut self) {
+    async fn run(self) {
         let _finished = Finished(self.shared.clone());
         let mut counters = Counters::default();
         loop {
             let event = self.session().await;
-            if self.shared.is_closed() {
+            if !self.shared.enter(StreamState::Reconnecting) {
                 return;
             }
-            self.shared.set_reconnecting();
             let (code, reason) = (event.code, event.reason.clone());
             let ever_opened = self.shared.status().ever_opened;
             let options = &self.shared.options;
@@ -484,48 +364,41 @@ impl Runner {
                 });
             }
             match next {
-                Err(ending) => return self.shared.fail(ending),
+                Err(ending) => return self.shared.end(Some(ending)),
                 Ok(delay) => tokio::select! {
-                    _ = closing_signal(&mut self.closing) => return,
+                    _ = self.shared.ended() => return,
                     _ = tokio::time::sleep(delay) => {}
                 },
             }
         }
     }
 
-    /// Makes one connection and reads it until it ends.
-    async fn session(&mut self) -> CloseEvent {
-        let dialed = {
-            let mut closing = self.closing.clone();
-            tokio::select! {
-                biased;
-                _ = closing_signal(&mut closing) => return CloseEvent::normal(),
-                dialed = self.dial() => dialed,
-            }
+    /// Makes one connection and reads it until it ends. When the stream has ended too, the
+    /// event says nothing.
+    async fn session(&self) -> CloseEvent {
+        let dialed = tokio::select! {
+            biased;
+            _ = self.shared.ended() => return CloseEvent::default(),
+            dialed = self.dial() => dialed,
         };
         let mut connection = match dialed {
             Ok(connection) => connection,
             Err(event) => return event,
         };
-        let Some((generation, reconnected)) = self.shared.set_open() else {
-            close_politely(&mut connection).await;
-            return CloseEvent::normal();
-        };
-        let opened_at = Instant::now();
-        if let Some(hooks) = &self.hooks {
-            for frame in hooks.connected(generation, reconnected) {
-                if !write(&mut connection, frame).await {
-                    break;
-                }
+        let opened_at = Some(Instant::now());
+        let reconnected = self.shared.status().ever_opened;
+        let (outbox, frames) = mpsc::unbounded_channel();
+        if let Some(mux) = &self.shared.mux {
+            mux.connected(outbox);
+        }
+        // When the stream has ended meanwhile, `read` hangs up at once.
+        if self.shared.enter(StreamState::Open) {
+            if let Some(on_open) = &self.shared.options.on_open {
+                on_open(reconnected);
             }
         }
-        if let Some(on_open) = &self.shared.options.on_open {
-            on_open(reconnected);
-        }
-        let mut event = self.read(&mut connection, generation).await;
-        event.was_open = true;
-        event.opened_at = Some(opened_at);
-        event
+        let event = self.read(&mut connection, frames).await;
+        CloseEvent { opened_at, ..event }
     }
 
     /// Makes one connection attempt.
@@ -533,27 +406,20 @@ impl Runner {
         let key = Some(self.shared.key.as_str());
         let limit = self.shared.options.connect_timeout;
         let attempt = async {
-            let tcp = TcpStream::connect((self.target.host.as_str(), self.target.port))
-                .await
-                .map_err(Dial::Io)?;
+            let tcp = TcpStream::connect((self.target.host.as_str(), self.target.port)).await?;
             // Frames are small and time matters, so they are not held back to be batched.
             let _ = tcp.set_nodelay(true);
             let socket: Box<dyn Socket> = match &self.target.tls {
                 None => Box::new(tcp),
                 Some(config) => {
                     let name = ServerName::try_from(self.target.host.clone()).map_err(|_| {
-                        Dial::Other("the host name of the base URL is not valid for TLS".to_string())
+                        std::io::Error::other("the host name of the base URL is not valid for TLS")
                     })?;
                     let connector = tokio_rustls::TlsConnector::from(config.clone());
-                    Box::new(connector.connect(name, tcp).await.map_err(Dial::Io)?)
+                    Box::new(connector.connect(name, tcp).await?)
                 }
             };
-            let mut request = self
-                .target
-                .uri
-                .as_str()
-                .into_client_request()
-                .map_err(Dial::WebSocket)?;
+            let mut request = self.target.uri.as_str().into_client_request()?;
             for (name, value) in &self.target.headers {
                 request.headers_mut().insert(name.clone(), value.clone());
             }
@@ -561,14 +427,12 @@ impl Runner {
             let config = WebSocketConfig::default()
                 .max_message_size(None)
                 .max_frame_size(None);
-            let (connection, _) = tokio_tungstenite::client_async_with_config(request, socket, Some(config))
-                .await
-                .map_err(Dial::WebSocket)?;
+            let (connection, _) =
+                tokio_tungstenite::client_async_with_config(request, socket, Some(config)).await?;
             Ok(connection)
         };
-        let failure = match tokio::time::timeout(limit, attempt).await {
+        let cause = match tokio::time::timeout(limit, attempt).await {
             Ok(Ok(connection)) => return Ok(connection),
-            Ok(Err(failure)) => failure,
             Err(_) => {
                 return Err(CloseEvent {
                     code: ABNORMAL,
@@ -578,10 +442,8 @@ impl Runner {
                     ..CloseEvent::default()
                 });
             }
-        };
-        let cause = match failure {
             // The API answered the request with an error instead of opening the stream.
-            Dial::WebSocket(WsError::Http(response)) => {
+            Ok(Err(WsError::Http(response))) => {
                 let (parts, body) = (*response).into_parts();
                 let meta = ResponseMeta {
                     status: parts.status.as_u16(),
@@ -595,19 +457,23 @@ impl Runner {
                     ..CloseEvent::default()
                 });
             }
-            Dial::WebSocket(err) => err.to_string(),
-            Dial::Io(err) => err.to_string(),
-            Dial::Other(text) => text,
+            // The library would put "IO error: " in front.
+            Ok(Err(WsError::Io(err))) => err.to_string(),
+            Ok(Err(err)) => err.to_string(),
         };
         // An error can quote the address, which holds the key when it is sent in the query.
         Err(CloseEvent::abnormal(redact(&cause, key)))
     }
 
-    /// Delivers the messages of one connection until it ends.
-    async fn read(&mut self, connection: &mut Connection, generation: u64) -> CloseEvent {
+    /// Sends the frames and delivers the messages of one connection until it ends.
+    async fn read(
+        &self,
+        connection: &mut Connection,
+        mut frames: mpsc::UnboundedReceiver<String>,
+    ) -> CloseEvent {
         let timeout = self.shared.options.heartbeat_timeout;
         let mut deadline = timeout.map(|timeout| Instant::now() + timeout);
-        let mut closing = self.closing.clone();
+        let mut ended = std::pin::pin!(self.shared.ended());
         loop {
             let silence = async {
                 match deadline {
@@ -617,16 +483,14 @@ impl Runner {
             };
             tokio::select! {
                 biased;
-                _ = closing_signal(&mut closing) => {
+                _ = &mut ended => {
                     close_politely(connection).await;
-                    return CloseEvent::normal();
+                    return CloseEvent::default();
                 }
-                command = self.commands.recv() => {
-                    // The sender lives in the shared state, which this task holds, so there is
-                    // always a command or a wait.
-                    let Some(command) = command else { return CloseEvent::normal() };
-                    // A frame meant for an earlier connection is dropped.
-                    if command.generation == generation && !write(connection, command.text).await {
+                Some(text) = frames.recv() => {
+                    // When a write fails, the connection has ended, and reading tells why.
+                    let write = connection.send(Message::text(text));
+                    if tokio::time::timeout(WRITE_TIMEOUT, write).await.is_err() {
                         return CloseEvent::abnormal("a request could not be written to the connection");
                     }
                 }
@@ -642,7 +506,7 @@ impl Runner {
                     match message {
                         Message::Text(text) => {
                             if !self.deliver(text) {
-                                return CloseEvent::normal();
+                                return CloseEvent::default();
                             }
                         }
                         Message::Close(frame) => {
@@ -676,41 +540,23 @@ impl Runner {
         let Some((head, message)) = decode_frame(text, self.v1) else {
             return true;
         };
-        if let Some(hooks) = &self.hooks {
-            hooks.frame(&head, &message);
+        if let Some(mux) = &self.shared.mux {
+            mux.frame(&head, &message);
         }
         if matches!(message, StreamMessage::Heartbeat(_)) && !self.shared.options.heartbeats {
             return true;
         }
         match self.sender.try_send(message) {
-            Ok(()) => true,
+            Ok(()) => return true,
             Err(TrySendError::Full(_)) => {
-                self.shared
-                    .fail(Error::StreamBufferOverflow(self.shared.options.buffer));
-                false
+                let overflow = Error::StreamBufferOverflow(self.shared.options.buffer);
+                self.shared.end(Some(overflow));
             }
             // The handle is gone, so nobody is reading.
-            Err(TrySendError::Closed(_)) => {
-                self.shared.close();
-                false
-            }
+            Err(TrySendError::Closed(_)) => self.shared.end(None),
         }
+        false
     }
-}
-
-/// Why a connection attempt failed.
-enum Dial {
-    Io(std::io::Error),
-    WebSocket(WsError),
-    Other(String),
-}
-
-/// Sends one text frame. It reports whether the frame was written.
-async fn write(connection: &mut Connection, text: String) -> bool {
-    matches!(
-        tokio::time::timeout(WRITE_TIMEOUT, connection.send(Message::text(text))).await,
-        Ok(Ok(()))
-    )
 }
 
 /// Closes a connection with code 1000 and waits for the server's own close frame.
@@ -759,10 +605,9 @@ pub(crate) fn after_close(
     random: f64,
 ) -> std::result::Result<Duration, Error> {
     // A connection that stayed open was healthy: its loss starts a new count.
-    let healthy = event.was_open
-        && event
-            .opened_at
-            .is_some_and(|at| now.saturating_duration_since(at) >= options.stable_after);
+    let healthy = event
+        .opened_at
+        .is_some_and(|at| now.saturating_duration_since(at) >= options.stable_after);
     if healthy {
         *counters = Counters::default();
     }
@@ -812,9 +657,7 @@ pub(crate) fn after_close(
 
     Ok(delay.unwrap_or_else(|| {
         // The server asked for this reconnect, so there is nothing to back off from.
-        let immediate =
-            event.reason.ends_with(":reconnect_normally") || event.reason.starts_with("server_draining");
-        if immediate && event.was_open {
+        if event.reason.ends_with(":reconnect_normally") || event.reason.starts_with("server_draining") {
             Duration::from_secs_f64(random * 0.25)
         } else {
             backoff(counters.closes, options.initial_delay, options.max_delay, random)
@@ -873,241 +716,164 @@ fn closed_error(event: CloseEvent, ever_opened: bool, attempts: u32) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use http::HeaderMap;
+
+    /// The end of an open connection.
+    fn closed(code: u16, reason: &str) -> CloseEvent {
+        CloseEvent {
+            code,
+            reason: reason.to_string(),
+            opened_at: Some(Instant::now()),
+            ..CloseEvent::default()
+        }
+    }
+
+    fn lost() -> CloseEvent {
+        closed(ABNORMAL, "")
+    }
+
+    /// The end of a connection that stayed open for long enough to count as healthy.
+    fn healthy() -> CloseEvent {
+        CloseEvent {
+            opened_at: Instant::now().checked_sub(Duration::from_secs(5)),
+            ..lost()
+        }
+    }
+
+    fn unreachable() -> CloseEvent {
+        CloseEvent::abnormal("connection refused")
+    }
+
+    fn refused(status: u16, retry_after: &'static str, message: &str) -> CloseEvent {
+        let retry_after = (http::header::RETRY_AFTER, HeaderValue::from_static(retry_after));
+        let meta = ResponseMeta {
+            status,
+            headers: http::HeaderMap::from_iter([retry_after]),
+            body: Bytes::from(format!(r#"{{"message":"{message}"}}"#)),
+            retries: 0,
+        };
+        CloseEvent {
+            refusal: Some(Box::new(ApiError::from_response(meta, "GET", "/"))),
+            ..CloseEvent::default()
+        }
+    }
 
     fn options() -> StreamOptions {
         StreamOptions::default()
     }
 
-    fn opened(reason: &str, code: u16, age: Duration, now: Instant) -> CloseEvent {
-        CloseEvent {
-            code,
-            reason: reason.to_string(),
-            was_open: true,
-            opened_at: Some(now - age),
-            ..CloseEvent::default()
+    fn attempts(limit: u32) -> StreamOptions {
+        StreamOptions {
+            max_attempts: Some(limit),
+            ..options()
         }
     }
 
-    fn refusal(status: u16, headers: &[(&str, &str)], body: &str) -> CloseEvent {
-        let mut map = HeaderMap::new();
-        for (name, value) in headers {
-            map.insert(
-                HeaderName::from_bytes(name.as_bytes()).unwrap(),
-                HeaderValue::from_str(value).unwrap(),
-            );
-        }
-        let meta = ResponseMeta {
-            status,
-            headers: map,
-            body: Bytes::from(body.to_string()),
-            retries: 0,
-        };
-        CloseEvent {
-            code: ABNORMAL,
-            refusal: Some(Box::new(ApiError::from_response(meta, "GET", "/api/v2/ws"))),
-            ..CloseEvent::default()
-        }
-    }
-
-    fn now() -> Instant {
-        Instant::now() + Duration::from_secs(3600)
-    }
-
-    #[test]
-    fn a_lost_connection_backs_off_and_doubles() {
-        let now = now();
+    /// What follows each close in turn: the wait, or the error that ends the stream.
+    fn follow(
+        options: &StreamOptions,
+        ever_opened: bool,
+        events: impl IntoIterator<Item = CloseEvent>,
+    ) -> Vec<String> {
         let mut counters = Counters::default();
-        let mut waits = Vec::new();
-        for _ in 0..8 {
-            let event = opened("", ABNORMAL, Duration::from_millis(100), now);
-            waits.push(after_close(&options(), event, true, &mut counters, now, 0.5).unwrap());
-        }
-        let millis: Vec<u128> = waits.iter().map(Duration::as_millis).collect();
-        assert_eq!(millis, [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000]);
-        // Each wait varies by up to a quarter, so that streams do not all come back at once.
-        let event = opened("", ABNORMAL, Duration::ZERO, now);
-        let shortest = after_close(&options(), event, true, &mut Counters::default(), now, 0.0);
-        assert_eq!(shortest.unwrap(), Duration::from_millis(375));
+        let mut next = |event| after_close(options, event, ever_opened, &mut counters, Instant::now(), 0.5);
+        let events = events.into_iter();
+        events
+            .map(|event| next(event).map_or_else(|err| err.to_string(), human))
+            .collect()
     }
 
     #[test]
-    fn a_healthy_connection_starts_the_count_again() {
-        let now = now();
-        let mut counters = Counters::default();
-        for _ in 0..4 {
-            let event = opened("", ABNORMAL, Duration::from_secs(1), now);
-            after_close(&options(), event, true, &mut counters, now, 0.5).unwrap();
-        }
-        // The fifth connection stayed open for the stable time, so its loss counts as the first.
-        let event = opened("", ABNORMAL, Duration::from_secs(5), now);
-        let wait = after_close(&options(), event, true, &mut counters, now, 0.5).unwrap();
-        assert_eq!(wait, Duration::from_millis(500));
-        assert_eq!((counters.closes, counters.failed), (1, 0));
-    }
-
-    #[test]
-    fn a_reconnect_the_server_asked_for_is_immediate() {
-        let now = now();
+    fn the_waits_double_until_a_connection_lasts() {
+        let waits = follow(&options(), true, (0..200).map(|_| lost()));
+        assert_eq!(waits[..8], ["500ms", "1s", "2s", "4s", "8s", "16s", "30s", "30s"]);
+        assert_eq!(waits[199], "30s");
+        let waits = follow(&options(), true, [lost(), lost(), healthy(), lost()]);
+        assert_eq!(waits, ["500ms", "1s", "500ms", "1s"]);
+        // The server asked for these reconnects.
         for reason in [
             "max_lifetime:reconnect_normally",
             "server_draining",
-            "server_draining:reconnect_normally",
+            "server_draining:now",
         ] {
-            let event = opened(reason, 1001, Duration::from_secs(60), now);
-            let wait = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap();
-            assert_eq!(wait, Duration::from_millis(125), "{reason}");
+            let waits = follow(&options(), true, [lost(), closed(1001, reason)]);
+            assert_eq!(waits, ["500ms", "125ms"], "{reason}");
         }
-        // The same reason on an attempt that never opened backs off.
-        let event = CloseEvent {
-            code: 1001,
-            reason: "server_draining".to_string(),
-            ..CloseEvent::default()
-        };
-        let wait = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap();
-        assert_eq!(wait, Duration::from_millis(500));
     }
 
     #[test]
-    fn reconnect_turned_off_ends_the_stream_on_the_first_close() {
-        let now = now();
-        let options = StreamOptions {
+    fn a_stream_ends_after_too_many_attempts() {
+        let ended = follow(&attempts(2), true, [lost(), healthy(), lost(), lost()]);
+        let text = "therundown: the stream closed with code 1006 and could not be restored in 2 attempts";
+        assert_eq!(ended, ["500ms", "500ms", "1s", text]);
+        let going = CloseEvent {
+            cause: Some("reset by peer".to_string()),
+            ..closed(1001, "going away")
+        };
+        assert_eq!(
+            follow(&attempts(1), true, [going]),
+            ["therundown: the stream closed with code 1001 (going away) and could not be restored in 1 attempt: \
+              reset by peer"]
+        );
+        // A stream that was never open has five.
+        let ended = follow(&options(), false, (0..5).map(|_| unreachable()));
+        assert_eq!(ended[..4], ["500ms", "1s", "2s", "4s"]);
+        assert_eq!(
+            ended[4],
+            "therundown: could not open the stream after 5 attempts: connection refused. Check the API key and \
+             that the plan includes WebSocket access."
+        );
+    }
+
+    #[test]
+    fn without_reconnects_the_first_close_is_the_last() {
+        let once = StreamOptions {
             reconnect: false,
             ..options()
         };
-        let event = opened("", ABNORMAL, Duration::from_secs(60), now);
-        let err = after_close(&options, event, true, &mut Counters::default(), now, 0.5).unwrap_err();
         assert_eq!(
-            err.to_string(),
-            "therundown: the stream closed with code 1006 and will not reconnect"
+            follow(&once, true, [healthy()]),
+            ["therundown: the stream closed with code 1006 and will not reconnect"]
         );
-
-        // Before the first connection it is a connection error.
-        let event = CloseEvent::abnormal("connection refused");
-        let err = after_close(&options, event, false, &mut Counters::default(), now, 0.5).unwrap_err();
-        assert!(err.is_connection(), "{err:?}");
         assert_eq!(
-            err.to_string(),
-            "therundown: could not open the stream: connection refused. Check the API key and that the plan \
-             includes WebSocket access."
-        );
-    }
-
-    #[test]
-    fn the_first_connection_gets_five_attempts() {
-        let now = now();
-        let mut counters = Counters::default();
-        for attempt in 1..=4 {
-            let event = CloseEvent::abnormal("connection refused");
-            assert!(
-                after_close(&options(), event, false, &mut counters, now, 0.5).is_ok(),
-                "attempt {attempt}"
-            );
-        }
-        let event = CloseEvent {
-            timed_out: true,
-            ..CloseEvent::abnormal("the stream did not connect within 15s")
-        };
-        let err = after_close(&options(), event, false, &mut counters, now, 0.5).unwrap_err();
-        assert!(err.is_timeout(), "{err:?}");
-        assert_eq!(
-            err.to_string(),
-            "therundown: could not open the stream after 5 attempts: the stream did not connect within 15s. Check \
-             the API key and that the plan includes WebSocket access."
-        );
-    }
-
-    #[test]
-    fn a_stream_that_was_open_keeps_trying_unless_a_limit_is_set() {
-        let now = now();
-        let mut counters = Counters::default();
-        for _ in 0..200 {
-            let event = CloseEvent::abnormal("connection refused");
-            assert!(after_close(&options(), event, true, &mut counters, now, 0.5).is_ok());
-        }
-
-        let limited = StreamOptions {
-            max_attempts: Some(3),
-            ..options()
-        };
-        let mut counters = Counters::default();
-        for _ in 0..2 {
-            let event = opened("going away", 1001, Duration::from_millis(10), now);
-            assert!(after_close(&limited, event, true, &mut counters, now, 0.5).is_ok());
-        }
-        let event = opened("going away", 1001, Duration::from_millis(10), now);
-        let err = after_close(&limited, event, true, &mut counters, now, 0.5).unwrap_err();
-        let Error::StreamEnded(ended) = &err else {
-            panic!("{err:?}")
-        };
-        assert_eq!((ended.code, ended.reason.as_str()), (1001, "going away"));
-        assert_eq!(
-            err.to_string(),
-            "therundown: the stream closed with code 1001 (going away) and could not be restored in 3 attempts"
-        );
-
-        // One attempt is counted in the singular.
-        let once = StreamOptions {
-            max_attempts: Some(1),
-            ..options()
-        };
-        let event = CloseEvent {
-            was_open: true,
-            opened_at: Some(now),
-            ..CloseEvent::abnormal("reset by peer")
-        };
-        let err = after_close(&once, event, true, &mut Counters::default(), now, 0.5).unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            "therundown: the stream closed with code 1006 and could not be restored in 1 attempt: reset by peer"
+            follow(&once, false, [unreachable()]),
+            ["therundown: could not open the stream: connection refused. Check the API key and that the plan \
+              includes WebSocket access."]
         );
     }
 
     #[test]
     fn a_refused_connection() {
-        let now = now();
+        // The server's trouble passes, and it may say when: in two minutes at the latest.
+        let trouble = [(408, ""), (500, ""), (503, "120"), (503, "121")];
+        let trouble = trouble.map(|(status, retry_after)| refused(status, retry_after, "busy"));
+        let ended = "therundown: HTTP 503 from GET /: busy";
+        assert_eq!(
+            follow(&options(), false, trouble),
+            ["500ms", "1s", "120.125s", ended]
+        );
         // The key or the plan is the problem: trying again cannot help.
-        for status in [400, 401, 403, 404] {
-            let event = refusal(status, &[], r#"{"message":"no"}"#);
-            let err = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap_err();
-            assert_eq!(err.status(), Some(status));
+        for status in [400, 404, 499] {
+            let ended = format!("therundown: HTTP {status} from GET /: no");
+            assert_eq!(follow(&options(), true, [refused(status, "", "no")]), [ended]);
         }
-        // The server's trouble passes.
-        for status in [408, 500, 502, 503, 504] {
-            let event = refusal(status, &[], "");
-            let wait = after_close(&options(), event, false, &mut Counters::default(), now, 0.5).unwrap();
-            assert_eq!(wait, Duration::from_millis(500), "{status}");
+        // Too many connections at once is a state that passes, but not before the first one. A
+        // data point limit does not pass soon, whatever Retry-After says.
+        for (ever_opened, message, next) in [
+            (true, "rate limit", "2.125s"),
+            (false, "rate limit", "therundown: HTTP 429 from GET /: rate limit"),
+            (
+                true,
+                "daily limit",
+                "therundown: HTTP 429 from GET /: daily limit",
+            ),
+            (
+                true,
+                "monthly limit",
+                "therundown: HTTP 429 from GET /: monthly limit",
+            ),
+        ] {
+            let limited = refused(429, "2", message);
+            assert_eq!(follow(&options(), ever_opened, [limited]), [next]);
         }
-        // Over the connection limit on the first connection: it will not fix itself.
-        let event = refusal(
-            429,
-            &[("retry-after", "1")],
-            r#"{"message":"too many connections"}"#,
-        );
-        let err = after_close(&options(), event, false, &mut Counters::default(), now, 0.5).unwrap_err();
-        assert!(err.is_rate_limit());
-        // Later, a 429 is waited out as the server asks.
-        let event = refusal(
-            429,
-            &[("retry-after", "2")],
-            r#"{"message":"rate limit exceeded"}"#,
-        );
-        let wait = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap();
-        assert_eq!(wait, Duration::from_millis(2125));
-        // A data point limit does not pass by waiting a little.
-        let event = refusal(
-            429,
-            &[("retry-after", "2")],
-            r#"{"message":"daily data point limit reached"}"#,
-        );
-        let err = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap_err();
-        assert!(err.is_rate_limit());
-        // A wait the server asks for is honored up to two minutes.
-        let event = refusal(503, &[("retry-after", "120")], "");
-        let wait = after_close(&options(), event, true, &mut Counters::default(), now, 0.0).unwrap();
-        assert_eq!(wait, Duration::from_secs(120));
-        let event = refusal(503, &[("retry-after", "121")], "");
-        let err = after_close(&options(), event, true, &mut Counters::default(), now, 0.0).unwrap_err();
-        assert_eq!(err.status(), Some(503));
     }
 }
