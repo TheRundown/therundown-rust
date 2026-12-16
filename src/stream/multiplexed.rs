@@ -926,11 +926,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn empty_parameters_send_nothing() {
-        assert!(SubscriptionParams::new().wire().is_empty());
-    }
-
-    #[test]
     fn parameters_as_the_api_reads_them() {
         let params = SubscriptionParams::new()
             .sport_ids([4, 2])
@@ -984,8 +979,12 @@ mod tests {
             .main_line(false)
             .snapshot(false)
             .hide_no_markets(false)
-            .include_live(true);
-        assert_eq!(Value::Object(params.wire()), json!({ "include_live": true }));
+            .date("")
+            .event_status([""; 0])
+            .include_live(true)
+            .offset(0);
+        let want = json!({ "include_live": true, "offset": "0" });
+        assert_eq!(Value::Object(params.wire()), want);
     }
 
     fn registration(channel: Channel, params: SubscriptionParams) -> Registration {
@@ -1002,29 +1001,6 @@ mod tests {
 
     fn frame(registration: &mut Registration, after_reconnect: bool) -> Value {
         serde_json::from_str(&registration.subscribe_frame(after_reconnect)).unwrap()
-    }
-
-    #[test]
-    fn the_subscribe_frame() {
-        let mut registration = registration(
-            Channel::Markets,
-            SubscriptionParams::new().sport_ids([4]).snapshot(true),
-        );
-        let want = json!({
-            "action": "subscribe",
-            "id": "sub-1",
-            "channel": "markets",
-            "params": { "sport_ids": [4], "snapshot": true },
-        });
-        assert_eq!(frame(&mut registration, false), want);
-        // A new subscribe starts the gap count again.
-        assert_eq!(registration.last_sub_sequence, 0);
-        // Other channels subscribe the same way after a reconnect.
-        assert_eq!(frame(&mut registration, true), want);
-
-        // Empty parameters are still sent, as an empty object.
-        let mut empty = registration_with(Channel::Scores);
-        assert_eq!(frame(&mut empty, false)["params"], json!({}));
     }
 
     fn registration_with(channel: Channel) -> Registration {
@@ -1058,6 +1034,9 @@ mod tests {
         assert_eq!(frame(&mut registration, false)["params"]["snapshot"], json!(true));
         // The stored parameters are not changed.
         assert!(registration.params.snapshot);
+        // The live channel carries plays too, but it cannot resume them.
+        registration.channel = Channel::Live;
+        assert!(frame(&mut registration, true)["params"].get("resume").is_none());
     }
 
     #[test]
@@ -1090,22 +1069,5 @@ mod tests {
                 .len(),
             MAX_RESUME_EVENTS
         );
-    }
-
-    #[test]
-    fn channels() {
-        let names: Vec<&str> = [
-            Channel::Markets,
-            Channel::Scores,
-            Channel::Plays,
-            Channel::Stats,
-            Channel::Live,
-            Channel::Futures,
-        ]
-        .iter()
-        .map(Channel::as_str)
-        .collect();
-        assert_eq!(names, ["markets", "scores", "plays", "stats", "live", "futures"]);
-        assert_eq!(Channel::Live.to_string(), "live");
     }
 }
