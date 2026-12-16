@@ -102,6 +102,7 @@ async fn what_each_stream_sends_to_connect() {
 
     let markets = streams
         .markets()
+        .sport_ids([9])
         .sport_ids([2, 4])
         .event_ids(["abc", "def"])
         .market_ids([1, 2, 3])
@@ -122,10 +123,12 @@ async fn what_each_stream_sends_to_connect() {
     v1.connect().await.unwrap();
     let multiplexed = streams.multiplexed().usage_interval(Duration::ZERO);
     multiplexed.connect().await.unwrap();
-    // Nothing is sent for a setting that is left alone or set to its default.
-    let markets = streams.markets().main_line(false).exclude_liquidity_only(false);
+    // Nothing is sent for a setting that is left alone, emptied or set to its default.
+    let markets = streams.markets().main_line(true).main_line(false);
+    let markets = markets.exclude_liquidity_only(false).sport_ids([2]).sport_ids([]);
     markets.connect().await.unwrap();
-    streams.v1().v2_prices(true).connect().await.unwrap();
+    let v1 = streams.v1().v2_prices(false).v2_prices(true).date("");
+    v1.connect().await.unwrap();
     streams.multiplexed().connect().await.unwrap();
 
     let agent = format!("therundown-rust/{VERSION}");

@@ -1,6 +1,6 @@
 //! The multiplexed stream: several subscriptions over one connection, with snapshots.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fmt;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -13,7 +13,7 @@ use tokio::sync::oneshot;
 use crate::client::Client;
 use crate::enums::ParticipantType;
 use crate::error::{Error, Result, StreamActionError};
-use crate::query::Query;
+use crate::query::{csv, Query};
 use crate::stream::connection::{self, lock, Hooks, Shared};
 use crate::stream::messages::{FrameHead, StreamMessage};
 use crate::stream::{GapCallback, Stream, StreamGap, StreamOptions, StreamState};
@@ -76,26 +76,8 @@ impl AsRef<str> for Channel {
 /// ```
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SubscriptionParams {
-    sport_ids: Vec<i64>,
-    event_ids: Vec<String>,
-    market_ids: Vec<i64>,
-    affiliate_ids: Vec<i64>,
-    main_line: bool,
-    include_live: Option<bool>,
-    exclude_liquidity_only: bool,
-    exclude_alternates_affiliate_ids: Vec<i64>,
-    snapshot: bool,
-    date: Option<String>,
-    offset: Option<i64>,
-    participant_ids: Vec<i64>,
-    participant_type: Option<ParticipantType>,
-    hide_no_markets: bool,
-    event_status: Vec<String>,
-    exclude_status: Vec<String>,
-    limit: Option<i64>,
-    before_sequence: Option<i64>,
-    after_sequence: Option<i64>,
-    resume_plays: Option<BTreeMap<String, i64>>,
+    /// The parameters as the API reads them.
+    wire: Map<String, Value>,
 }
 
 impl SubscriptionParams {
@@ -104,206 +86,138 @@ impl SubscriptionParams {
         Self::default()
     }
 
-    /// Keeps updates for these sports. All channels.
-    pub fn sport_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.sport_ids = value.into_iter().collect();
+    /// Stores a parameter. An empty filter and a switch that is off are not sent.
+    fn set(mut self, name: &str, value: Value) -> Self {
+        if [json!(""), json!([]), json!(false)].contains(&value) {
+            self.wire.remove(name);
+        } else {
+            self.wire.insert(name.to_string(), value);
+        }
         self
     }
 
+    /// Keeps updates for these sports. All channels.
+    pub fn sport_ids(self, value: impl IntoIterator<Item = i64>) -> Self {
+        self.set("sport_ids", value.into_iter().collect())
+    }
+
     /// Keeps updates for these events. All channels. A plays snapshot needs it.
-    pub fn event_ids<S: Into<String>>(mut self, value: impl IntoIterator<Item = S>) -> Self {
-        self.event_ids = value.into_iter().map(Into::into).collect();
-        self
+    pub fn event_ids<S: Into<String>>(self, value: impl IntoIterator<Item = S>) -> Self {
+        self.set("event_ids", value.into_iter().map(Into::<String>::into).collect())
     }
 
     /// Keeps updates for these markets. Channels: markets and futures. On markets, a pre-game
     /// ID also matches its in-play twin (1, 2, 3 also match 41, 42, 43) unless
     /// `include_live(false)` is set.
-    pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.market_ids = value.into_iter().collect();
-        self
+    pub fn market_ids(self, value: impl IntoIterator<Item = i64>) -> Self {
+        self.set("market_ids", value.into_iter().collect())
     }
 
     /// Keeps updates from these sportsbooks. Channels: markets and futures.
-    pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.affiliate_ids = value.into_iter().collect();
-        self
+    pub fn affiliate_ids(self, value: impl IntoIterator<Item = i64>) -> Self {
+        self.set("affiliate_ids", value.into_iter().collect())
     }
 
     /// Delivers main lines and leaves alternate lines out. Channels: markets and futures.
-    pub fn main_line(mut self, value: bool) -> Self {
-        self.main_line = value;
-        self
+    pub fn main_line(self, value: bool) -> Self {
+        self.set("main_line", json!(value))
     }
 
     /// Set to `false` to stop pre-game market IDs from also matching their in-play twins.
     /// Channel: markets.
     pub fn include_live(mut self, value: bool) -> Self {
-        self.include_live = Some(value);
+        self.wire.insert("include_live".to_string(), json!(value));
         self
     }
 
     /// Skips updates where the size changed and the price did not. Channels: markets and
     /// futures.
-    pub fn exclude_liquidity_only(mut self, value: bool) -> Self {
-        self.exclude_liquidity_only = value;
-        self
+    pub fn exclude_liquidity_only(self, value: bool) -> Self {
+        self.set("exclude_liquidity_only", json!(value))
     }
 
     /// Lists sportsbooks whose alternate-line updates are skipped while that book has an open
     /// main line for the same market. Channel: markets.
-    pub fn exclude_alternates_affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.exclude_alternates_affiliate_ids = value.into_iter().collect();
-        self
+    pub fn exclude_alternates_affiliate_ids(self, value: impl IntoIterator<Item = i64>) -> Self {
+        self.set("exclude_alternates_affiliate_ids", value.into_iter().collect())
     }
 
     /// Asks for the current state before live updates start. All channels except stats, which
     /// has no snapshot. It needs a bounded scope: `event_ids`, or `sport_ids` with `date`.
-    pub fn snapshot(mut self, value: bool) -> Self {
-        self.snapshot = value;
-        self
+    pub fn snapshot(self, value: bool) -> Self {
+        self.set("snapshot", json!(value))
     }
 
     /// The day a snapshot covers when `event_ids` is not given, formatted `YYYY-MM-DD`.
     /// Channels: markets, scores and live.
-    pub fn date(mut self, value: impl Into<String>) -> Self {
-        self.date = Some(value.into());
-        self
+    pub fn date(self, value: impl Into<String>) -> Self {
+        self.set("date", json!(value.into()))
     }
 
     /// Minutes behind UTC for `date`, such as 300 for US Eastern standard time. Channels:
     /// markets, scores and live.
-    pub fn offset(mut self, value: i64) -> Self {
-        self.offset = Some(value);
-        self
+    pub fn offset(self, value: i64) -> Self {
+        // The API reads the offset as text.
+        self.set("offset", json!(value.to_string()))
     }
 
     /// Keeps these participants in a snapshot. Channel: markets.
-    pub fn participant_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
-        self.participant_ids = value.into_iter().collect();
-        self
+    pub fn participant_ids(self, value: impl IntoIterator<Item = i64>) -> Self {
+        self.set("participant_ids", value.into_iter().collect())
     }
 
     /// Keeps one participant type in a snapshot. Channel: markets.
-    pub fn participant_type(mut self, value: ParticipantType) -> Self {
-        self.participant_type = Some(value);
-        self
+    pub fn participant_type(self, value: ParticipantType) -> Self {
+        self.set("participant_type", json!(value.as_str()))
     }
 
     /// Leaves events with no matching markets out of a snapshot. Channel: markets.
-    pub fn hide_no_markets(mut self, value: bool) -> Self {
-        self.hide_no_markets = value;
-        self
+    pub fn hide_no_markets(self, value: bool) -> Self {
+        self.set("hide_no_markets", json!(value))
     }
 
     /// Keeps events with these statuses in a snapshot. Channels: markets, scores and live.
-    pub fn event_status<S: Into<String>>(mut self, value: impl IntoIterator<Item = S>) -> Self {
-        self.event_status = value.into_iter().map(Into::into).collect();
-        self
+    pub fn event_status<S: Into<String>>(self, value: impl IntoIterator<Item = S>) -> Self {
+        self.set(
+            "event_status",
+            json!(csv(value.into_iter().map(Into::<String>::into))),
+        )
     }
 
     /// Leaves events with these statuses out of a snapshot. Channels: markets, scores and
     /// live.
-    pub fn exclude_status<S: Into<String>>(mut self, value: impl IntoIterator<Item = S>) -> Self {
-        self.exclude_status = value.into_iter().map(Into::into).collect();
-        self
+    pub fn exclude_status<S: Into<String>>(self, value: impl IntoIterator<Item = S>) -> Self {
+        self.set(
+            "exclude_status",
+            json!(csv(value.into_iter().map(Into::<String>::into))),
+        )
     }
 
     /// The most plays per event in a play snapshot, up to 500. Channels: plays and live.
-    pub fn limit(mut self, value: i64) -> Self {
-        self.limit = Some(value);
-        self
+    pub fn limit(self, value: i64) -> Self {
+        self.set("limit", json!(value))
     }
 
     /// Returns plays before this sequence in a play snapshot. Channels: plays and live.
-    pub fn before_sequence(mut self, value: i64) -> Self {
-        self.before_sequence = Some(value);
-        self
+    pub fn before_sequence(self, value: i64) -> Self {
+        self.set("before_sequence", json!(value))
     }
 
     /// Returns plays after this sequence in a play snapshot. Channels: plays and live.
-    pub fn after_sequence(mut self, value: i64) -> Self {
-        self.after_sequence = Some(value);
-        self
+    pub fn after_sequence(self, value: i64) -> Self {
+        self.set("after_sequence", json!(value))
     }
 
     /// Replays the plays missed since a known position, without loss: for each event ID, the
     /// last play sequence you processed. Channel: plays. It cannot be combined with
     /// `snapshot`, `before_sequence` or `after_sequence`. After a reconnect the stream fills
     /// this in by itself.
-    pub fn resume_plays<S: Into<String>>(mut self, value: impl IntoIterator<Item = (S, i64)>) -> Self {
-        self.resume_plays = Some(
-            value
-                .into_iter()
-                .map(|(event, sequence)| (event.into(), sequence))
-                .collect(),
-        );
-        self
-    }
-
-    /// The parameters as the API reads them.
-    fn wire(&self) -> Map<String, Value> {
-        let mut out = Map::new();
-        put_ints(&mut out, "sport_ids", &self.sport_ids);
-        if !self.event_ids.is_empty() {
-            out.insert("event_ids".to_string(), json!(self.event_ids));
-        }
-        put_ints(&mut out, "market_ids", &self.market_ids);
-        put_ints(&mut out, "affiliate_ids", &self.affiliate_ids);
-        put_true(&mut out, "main_line", self.main_line);
-        if let Some(include_live) = self.include_live {
-            out.insert("include_live".to_string(), json!(include_live));
-        }
-        put_true(&mut out, "exclude_liquidity_only", self.exclude_liquidity_only);
-        put_ints(
-            &mut out,
-            "exclude_alternates_affiliate_ids",
-            &self.exclude_alternates_affiliate_ids,
-        );
-        put_true(&mut out, "snapshot", self.snapshot);
-        if let Some(date) = self.date.as_deref().filter(|date| !date.is_empty()) {
-            out.insert("date".to_string(), json!(date));
-        }
-        // The API reads the offset as text.
-        if let Some(offset) = self.offset {
-            out.insert("offset".to_string(), json!(offset.to_string()));
-        }
-        put_ints(&mut out, "participant_ids", &self.participant_ids);
-        if let Some(participant_type) = self.participant_type {
-            out.insert("participant_type".to_string(), json!(participant_type.as_str()));
-        }
-        put_true(&mut out, "hide_no_markets", self.hide_no_markets);
-        if !self.event_status.is_empty() {
-            out.insert("event_status".to_string(), json!(self.event_status.join(",")));
-        }
-        if !self.exclude_status.is_empty() {
-            out.insert("exclude_status".to_string(), json!(self.exclude_status.join(",")));
-        }
-        for (name, value) in [
-            ("limit", self.limit),
-            ("before_sequence", self.before_sequence),
-            ("after_sequence", self.after_sequence),
-        ] {
-            if let Some(value) = value {
-                out.insert(name.to_string(), json!(value));
-            }
-        }
-        if let Some(plays) = &self.resume_plays {
-            out.insert("resume".to_string(), json!({ "plays": plays }));
-        }
-        out
-    }
-}
-
-fn put_ints(out: &mut Map<String, Value>, name: &str, values: &[i64]) {
-    if !values.is_empty() {
-        out.insert(name.to_string(), json!(values));
-    }
-}
-
-fn put_true(out: &mut Map<String, Value>, name: &str, value: bool) {
-    if value {
-        out.insert(name.to_string(), json!(true));
+    pub fn resume_plays<S: Into<String>>(self, value: impl IntoIterator<Item = (S, i64)>) -> Self {
+        let plays: Map<String, Value> = value
+            .into_iter()
+            .map(|(event, sequence)| (event.into(), json!(sequence)))
+            .collect();
+        self.set("resume", json!({ "plays": plays }))
     }
 }
 
@@ -531,10 +445,7 @@ impl MultiplexedStream {
     /// Asks for a usage message now. The server allows one request every 5 seconds. It fails
     /// with [`Error::StreamAction`] when the stream is not connected.
     pub fn request_usage(&self) -> Result<()> {
-        if self.mux.shared.send_now(json!({ "action": "usage" }).to_string()) {
-            return Ok(());
-        }
-        Err(not_connected("usage", None))
+        self.mux.request("usage", None, None)
     }
 }
 
@@ -562,10 +473,6 @@ fn action_error(action: &str, id: Option<&str>, code: Option<&str>, message: imp
         code: code.filter(|code| !code.is_empty()).map(str::to_string),
         message: message.into(),
     })
-}
-
-fn not_connected(action: &str, id: Option<&str>) -> Error {
-    action_error(action, id, None, "the stream is not connected")
 }
 
 /// What the stream knows about one subscription.
@@ -599,30 +506,31 @@ impl Registration {
         }
     }
 
+    /// The last play of every event, for a plays subscription that knows them all.
+    fn positions(&self) -> Option<Map<String, Value>> {
+        let events = self.params.wire.get("event_ids")?.as_array()?;
+        if self.channel != Channel::Plays || events.len() > MAX_RESUME_EVENTS {
+            return None;
+        }
+        let position = |event: &Value| {
+            let event = event.as_str()?;
+            Some((event.to_string(), json!(self.play_cursors.get(event)?)))
+        };
+        events.iter().map(position).collect()
+    }
+
     /// The subscribe frame for this subscription. After a reconnect a plays subscription
     /// resumes from the last play of every event, when it knows one for each.
     fn subscribe_frame(&mut self, after_reconnect: bool) -> String {
-        let mut params = self.params.clone();
-        if after_reconnect && self.channel == Channel::Plays {
-            // Replay without loss needs a position for every subscribed event.
-            let events = &self.params.event_ids;
-            let complete = !events.is_empty()
-                && events.len() <= MAX_RESUME_EVENTS
-                && events.iter().all(|event| self.play_cursors.contains_key(event));
-            if complete {
-                params.snapshot = false;
-                params.before_sequence = None;
-                params.after_sequence = None;
-                params.resume_plays = Some(
-                    events
-                        .iter()
-                        .map(|event| (event.clone(), self.play_cursors[event]))
-                        .collect(),
-                );
+        let mut params = self.params.wire.clone();
+        if let Some(plays) = self.positions().filter(|_| after_reconnect) {
+            for replaced in ["snapshot", "before_sequence", "after_sequence"] {
+                params.remove(replaced);
             }
+            params.insert("resume".to_string(), json!({ "plays": plays }));
         }
         self.last_sub_sequence = 0;
-        json!({ "action": "subscribe", "id": self.id, "channel": self.channel.as_str(), "params": params.wire() })
+        json!({ "action": "subscribe", "id": self.id, "channel": self.channel.as_str(), "params": params })
             .to_string()
     }
 }
@@ -770,8 +678,7 @@ impl Mux {
         {
             registry.remove(id);
             // The server may have taken the subscribe without answering, so take it back.
-            self.shared
-                .send_now(json!({ "action": "unsubscribe", "id": id }).to_string());
+            let _ = self.request("unsubscribe", Some(id), None);
         }
     }
 
@@ -786,25 +693,31 @@ impl Mux {
             None,
             "the subscription was cancelled",
         )));
-        self.shared
-            .send_now(json!({ "action": "unsubscribe", "id": id }).to_string());
+        let _ = self.request("unsubscribe", Some(id), None);
     }
 
-    fn action(&self, action: &'static str, id: &str, params: Option<&SubscriptionParams>) -> Result<()> {
+    /// Asks for something about a subscription the stream has.
+    fn action(&self, action: &str, id: &str, params: Option<&SubscriptionParams>) -> Result<()> {
         if !lock(&self.registry).subscriptions.contains_key(id) {
             let message = format!("there is no subscription with id {id:?}");
             return Err(action_error(action, Some(id), Some("not_found"), message));
         }
-        let mut request = Map::new();
-        request.insert("action".to_string(), json!(action));
-        request.insert("id".to_string(), json!(id));
-        if let Some(params) = params {
-            request.insert("params".to_string(), Value::Object(params.wire()));
+        self.request(action, Some(id), params)
+    }
+
+    /// Sends a request on the open connection.
+    fn request(&self, action: &str, id: Option<&str>, params: Option<&SubscriptionParams>) -> Result<()> {
+        let mut request = json!({ "action": action });
+        if let Some(id) = id {
+            request["id"] = json!(id);
         }
-        if self.shared.send_now(Value::Object(request).to_string()) {
+        if let Some(params) = params {
+            request["params"] = json!(params.wire);
+        }
+        if self.shared.send_now(request.to_string()) {
             return Ok(());
         }
-        Err(not_connected(action, Some(id)))
+        Err(action_error(action, id, None, "the stream is not connected"))
     }
 }
 
@@ -864,26 +777,22 @@ impl Hooks for Mux {
                         registration.answer(Ok(()));
                     }
                 }
-                "error" => {
-                    // The server refused a subscription that was waiting for its answer.
+                "error" | "unsubscribed" => {
+                    // An error ends a subscription only while it waits for its answer. The server
+                    // can also remove one later, for example after a failed first snapshot.
+                    let removed = head.kind == "unsubscribed";
                     let waiting = registry.subscriptions.get(id).is_some_and(|r| r.answer.is_some());
-                    if let Some(mut registration) = waiting.then(|| registry.remove(id)).flatten() {
+                    if let Some(mut registration) =
+                        (removed || waiting).then(|| registry.remove(id)).flatten()
+                    {
                         let text = head.message.as_deref().filter(|text| !text.is_empty());
-                        let text = text.unwrap_or("the subscription was refused");
-                        registration.answer(Err(action_error(
-                            "subscribe",
-                            Some(id),
-                            head.code.as_deref(),
-                            text,
-                        )));
-                    }
-                }
-                "unsubscribed" => {
-                    // The server removed it, for example after a failed first snapshot.
-                    if let Some(mut registration) = registry.remove(id) {
-                        let text = head.message.as_deref().filter(|text| !text.is_empty());
-                        let text = text.unwrap_or("the server removed the subscription");
-                        registration.answer(Err(action_error("subscribe", Some(id), None, text)));
+                        let text = text.unwrap_or(if removed {
+                            "the server removed the subscription"
+                        } else {
+                            "the subscription was refused"
+                        });
+                        let code = head.code.as_deref();
+                        registration.answer(Err(action_error("subscribe", Some(id), code, text)));
                     }
                 }
                 "resume_complete" => {
@@ -970,21 +879,26 @@ mod tests {
             "after_sequence": 100,
             "resume": { "plays": { "ev1": 40, "ev2": 7 } },
         });
-        assert_eq!(Value::Object(params.wire()), want);
+        let mut registration = registration(Channel::Markets, params);
+        assert_eq!(frame(&mut registration, false)["params"], want);
     }
 
     #[test]
     fn switches_that_are_off_are_left_out() {
         let params = SubscriptionParams::new()
+            .main_line(true)
             .main_line(false)
             .snapshot(false)
             .hide_no_markets(false)
             .date("")
+            .market_ids([1])
+            .market_ids([])
             .event_status([""; 0])
             .include_live(true)
             .offset(0);
         let want = json!({ "include_live": true, "offset": "0" });
-        assert_eq!(Value::Object(params.wire()), want);
+        let mut registration = registration(Channel::Markets, params);
+        assert_eq!(frame(&mut registration, false)["params"], want);
     }
 
     fn registration(channel: Channel, params: SubscriptionParams) -> Registration {
@@ -1012,6 +926,7 @@ mod tests {
         let params = SubscriptionParams::new()
             .event_ids(["ev1", "ev2"])
             .snapshot(true)
+            .before_sequence(90)
             .after_sequence(5)
             .limit(100);
         let mut registration = registration(Channel::Plays, params);
@@ -1021,7 +936,7 @@ mod tests {
         let repeated = frame(&mut registration, true);
         assert_eq!(
             repeated["params"],
-            json!({ "event_ids": ["ev1", "ev2"], "snapshot": true, "after_sequence": 5, "limit": 100 })
+            json!({ "event_ids": ["ev1", "ev2"], "snapshot": true, "before_sequence": 90, "after_sequence": 5, "limit": 100 })
         );
 
         registration.play_cursors.insert("ev2".to_string(), 7);
@@ -1032,8 +947,6 @@ mod tests {
         );
         // The first subscribe on a connection never resumes.
         assert_eq!(frame(&mut registration, false)["params"]["snapshot"], json!(true));
-        // The stored parameters are not changed.
-        assert!(registration.params.snapshot);
         // The live channel carries plays too, but it cannot resume them.
         registration.channel = Channel::Live;
         assert!(frame(&mut registration, true)["params"].get("resume").is_none());

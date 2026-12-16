@@ -475,34 +475,20 @@ impl Runner {
                 Instant::now(),
                 fastrand::f64(),
             );
-            let on_close = options.on_close.as_ref();
+            if let Some(on_close) = &options.on_close {
+                on_close(StreamCloseInfo {
+                    code,
+                    reason,
+                    will_reconnect: next.is_ok(),
+                    retry_in: *next.as_ref().unwrap_or(&Duration::ZERO),
+                });
+            }
             match next {
-                Err(ending) => {
-                    if let Some(on_close) = on_close {
-                        on_close(StreamCloseInfo {
-                            code,
-                            reason,
-                            will_reconnect: false,
-                            retry_in: Duration::ZERO,
-                        });
-                    }
-                    self.shared.fail(ending);
-                    return;
-                }
-                Ok(delay) => {
-                    if let Some(on_close) = on_close {
-                        on_close(StreamCloseInfo {
-                            code,
-                            reason,
-                            will_reconnect: true,
-                            retry_in: delay,
-                        });
-                    }
-                    tokio::select! {
-                        _ = closing_signal(&mut self.closing) => return,
-                        _ = tokio::time::sleep(delay) => {}
-                    }
-                }
+                Err(ending) => return self.shared.fail(ending),
+                Ok(delay) => tokio::select! {
+                    _ = closing_signal(&mut self.closing) => return,
+                    _ = tokio::time::sleep(delay) => {}
+                },
             }
         }
     }
@@ -791,11 +777,11 @@ pub(crate) fn after_close(
         let client_error = (400..500).contains(&status) && status != 408 && status != 429;
         // A first connection over the plan's connection limit will not fix itself.
         if client_error || limit_reached || (status == 429 && !ever_opened) {
-            return Err(refused(event));
+            return Err(closed_error(event, ever_opened, 0));
         }
         if let Some(wait) = refusal.response.retry_after() {
             if wait > MAX_UPGRADE_RETRY_AFTER {
-                return Err(refused(event));
+                return Err(closed_error(event, ever_opened, 0));
             }
             delay = Some(wait + Duration::from_secs_f64(random * 0.25));
         }
@@ -834,13 +820,6 @@ pub(crate) fn after_close(
             backoff(counters.closes, options.initial_delay, options.max_delay, random)
         }
     }))
-}
-
-fn refused(event: CloseEvent) -> Error {
-    match event.refusal {
-        Some(refusal) => Error::Api(refusal),
-        None => closed_error(event, false, 0),
-    }
 }
 
 /// Builds the error for a stream that will not reconnect. `attempts` is how many attempts in a
