@@ -69,9 +69,9 @@ def ident(name: str) -> str:
 
 
 def markdown(text: str) -> str:
-    """Prose for a doc comment, which is Markdown: escapes brackets outside of code, and marks
-    bare links as links."""
-    parts = re.split(r"(`[^`]*`)", text)
+    """Prose for a doc comment, which is Markdown: escapes brackets outside of code and links, and
+    marks bare links as links."""
+    parts = re.split(r"(`[^`]*`|\[[^\]]*\]\([^)]*\))", text)
     for i in range(0, len(parts), 2):
         parts[i] = re.sub(r"([\[\]<>])", r"\\\1", parts[i])
         parts[i] = re.sub(r"\bhttps?://[^\s)>\]]*[^\s)>\].,;:]", r"<\g<0>>", parts[i])

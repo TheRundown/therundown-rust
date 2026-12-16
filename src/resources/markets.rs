@@ -276,10 +276,9 @@ impl Markets<'_> {
     /// Returns recorded changes to market line prices since the specified `last_id`. A
     /// `change_type: "liquidity"` row reports a recorded size change at unchanged odds. Its
     /// `price` equals its `previous_price`. This endpoint omits `liquidity_usd`. Read a scoped
-    /// \[current V2 price
-    /// snapshot\](<https://docs.therundown.io/reference/data-model#price-object>) for the latest
-    /// size. Some \[WebSocket size
-    /// updates\](<https://docs.therundown.io/api-reference/v2/websocket#liquidity-and-max-stake>)
+    /// [current V2 price snapshot](https://docs.therundown.io/reference/data-model#price-object)
+    /// for the latest size. Some [WebSocket size
+    /// updates](https://docs.therundown.io/api-reference/v2/websocket#liquidity-and-max-stake)
     /// have no matching REST delta row.
     ///
     /// - `last_id`: return changes with ID greater than this value. On known zero-delay access,

@@ -56,7 +56,7 @@ impl Stats<'_> {
     /// Authenticate server-side using X-TheRundown-Key, or the legacy key query parameter.
     /// Availability, bookmaker/period filters, history depth and data delay follow the API key's
     /// plan. Production statistics use the key's game, season, history and live-stat
-    /// capabilities; see \[Stats Access\](<https://docs.therundown.io/guides/stats-access>).
+    /// capabilities; see [Stats Access](https://docs.therundown.io/guides/stats-access).
     ///
     /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
     ///
@@ -80,7 +80,7 @@ impl Stats<'_> {
     /// score. Authenticate server-side using X-TheRundown-Key, or the legacy key query parameter.
     /// Availability, bookmaker/period filters, history depth and data delay follow the API key's
     /// plan. Production statistics use the key's game, season, history and live-stat
-    /// capabilities; see \[Stats Access\](<https://docs.therundown.io/guides/stats-access>).
+    /// capabilities; see [Stats Access](https://docs.therundown.io/guides/stats-access).
     ///
     /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
     ///
