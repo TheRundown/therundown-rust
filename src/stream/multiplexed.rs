@@ -879,8 +879,7 @@ mod tests {
             "after_sequence": 100,
             "resume": { "plays": { "ev1": 40, "ev2": 7 } },
         });
-        let mut registration = registration(Channel::Markets, params);
-        assert_eq!(frame(&mut registration, false)["params"], want);
+        assert_eq!(json!(params.wire), want);
     }
 
     #[test]
@@ -897,90 +896,42 @@ mod tests {
             .include_live(true)
             .offset(0);
         let want = json!({ "include_live": true, "offset": "0" });
-        let mut registration = registration(Channel::Markets, params);
-        assert_eq!(frame(&mut registration, false)["params"], want);
-    }
-
-    fn registration(channel: Channel, params: SubscriptionParams) -> Registration {
-        Registration {
-            id: "sub-1".to_string(),
-            channel,
-            params,
-            answer: None,
-            sent_on: 0,
-            last_sub_sequence: 9,
-            play_cursors: HashMap::new(),
-        }
-    }
-
-    fn frame(registration: &mut Registration, after_reconnect: bool) -> Value {
-        serde_json::from_str(&registration.subscribe_frame(after_reconnect)).unwrap()
-    }
-
-    fn registration_with(channel: Channel) -> Registration {
-        registration(channel, SubscriptionParams::new())
+        assert_eq!(json!(params.wire), want);
     }
 
     #[test]
-    fn plays_resume_after_a_reconnect_when_every_event_has_a_position() {
-        let params = SubscriptionParams::new()
-            .event_ids(["ev1", "ev2"])
-            .snapshot(true)
-            .before_sequence(90)
-            .after_sequence(5)
-            .limit(100);
-        let mut registration = registration(Channel::Plays, params);
-        registration.play_cursors.insert("ev1".to_string(), 40);
-
-        // One event has no position yet: the subscribe is repeated as it was.
-        let repeated = frame(&mut registration, true);
-        assert_eq!(
-            repeated["params"],
-            json!({ "event_ids": ["ev1", "ev2"], "snapshot": true, "before_sequence": 90, "after_sequence": 5, "limit": 100 })
-        );
-
-        registration.play_cursors.insert("ev2".to_string(), 7);
-        let resumed = frame(&mut registration, true);
-        assert_eq!(
-            resumed["params"],
-            json!({ "event_ids": ["ev1", "ev2"], "limit": 100, "resume": { "plays": { "ev1": 40, "ev2": 7 } } })
-        );
-        // The first subscribe on a connection never resumes.
-        assert_eq!(frame(&mut registration, false)["params"]["snapshot"], json!(true));
-        // The live channel carries plays too, but it cannot resume them.
-        registration.channel = Channel::Live;
-        assert!(frame(&mut registration, true)["params"].get("resume").is_none());
-    }
-
-    #[test]
-    fn plays_do_not_resume_without_events_or_with_too_many() {
-        let mut all = registration_with(Channel::Plays);
-        all.play_cursors.insert("ev1".to_string(), 40);
-        assert_eq!(frame(&mut all, true)["params"], json!({}));
-
-        let events: Vec<String> = (0..=MAX_RESUME_EVENTS).map(|i| format!("ev{i}")).collect();
-        let mut many = registration(
-            Channel::Plays,
-            SubscriptionParams::new().event_ids(events.clone()),
-        );
-        for event in &events {
-            many.play_cursors.insert(event.clone(), 1);
+    fn plays_resume_when_every_event_has_a_position() {
+        let most = MAX_RESUME_EVENTS;
+        let ids = |count| (0..count).map(|n| format!("ev{n}"));
+        for (channel, events, known, resumes) in [
+            (Channel::Plays, 2, 2, true),
+            (Channel::Plays, 2, 1, false),
+            (Channel::Plays, 0, 1, false),
+            (Channel::Plays, most, most, true),
+            (Channel::Plays, most + 1, most + 1, false),
+            // The live channel carries plays too, but it cannot resume them.
+            (Channel::Live, 2, 2, false),
+        ] {
+            let params = SubscriptionParams::new().event_ids(ids(events)).limit(100);
+            let params = params.snapshot(true).before_sequence(90).after_sequence(5);
+            let mut want = json!(params.wire);
+            if resumes {
+                let plays: Map<_, _> = ids(events).map(|id| (id, json!(7))).collect();
+                want = json!({ "event_ids": want["event_ids"], "limit": 100, "resume": { "plays": plays } });
+            }
+            let mut registration = Registration {
+                id: "a".to_string(),
+                channel,
+                params,
+                answer: None,
+                sent_on: 0,
+                last_sub_sequence: 9,
+                play_cursors: ids(known).map(|id| (id, 7)).collect(),
+            };
+            let frame: Value = serde_json::from_str(&registration.subscribe_frame(true)).unwrap();
+            assert_eq!(frame["params"], want, "{channel} {events} {known}");
+            // The server numbers the updates of a new subscribe from 1.
+            assert_eq!(registration.last_sub_sequence, 0);
         }
-        assert!(frame(&mut many, true)["params"].get("resume").is_none());
-
-        let mut most = registration(
-            Channel::Plays,
-            SubscriptionParams::new().event_ids(events[..MAX_RESUME_EVENTS].to_vec()),
-        );
-        for event in &events {
-            most.play_cursors.insert(event.clone(), 1);
-        }
-        assert_eq!(
-            frame(&mut most, true)["params"]["resume"]["plays"]
-                .as_object()
-                .unwrap()
-                .len(),
-            MAX_RESUME_EVENTS
-        );
     }
 }

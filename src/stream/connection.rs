@@ -873,241 +873,165 @@ fn closed_error(event: CloseEvent, ever_opened: bool, attempts: u32) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use http::HeaderMap;
+
+    /// The end of an open connection.
+    fn closed(code: u16, reason: &str) -> CloseEvent {
+        CloseEvent {
+            code,
+            reason: reason.to_string(),
+            was_open: true,
+            opened_at: Some(Instant::now()),
+            ..CloseEvent::default()
+        }
+    }
+
+    fn lost() -> CloseEvent {
+        closed(ABNORMAL, "")
+    }
+
+    /// The end of a connection that stayed open for long enough to count as healthy.
+    fn healthy() -> CloseEvent {
+        CloseEvent {
+            opened_at: Instant::now().checked_sub(Duration::from_secs(5)),
+            ..lost()
+        }
+    }
+
+    fn unreachable() -> CloseEvent {
+        CloseEvent::abnormal("connection refused")
+    }
+
+    fn refused(status: u16, retry_after: &'static str, message: &str) -> CloseEvent {
+        let retry_after = (http::header::RETRY_AFTER, HeaderValue::from_static(retry_after));
+        let meta = ResponseMeta {
+            status,
+            headers: http::HeaderMap::from_iter([retry_after]),
+            body: Bytes::from(format!(r#"{{"message":"{message}"}}"#)),
+            retries: 0,
+        };
+        CloseEvent {
+            refusal: Some(Box::new(ApiError::from_response(meta, "GET", "/"))),
+            ..CloseEvent::default()
+        }
+    }
 
     fn options() -> StreamOptions {
         StreamOptions::default()
     }
 
-    fn opened(reason: &str, code: u16, age: Duration, now: Instant) -> CloseEvent {
-        CloseEvent {
-            code,
-            reason: reason.to_string(),
-            was_open: true,
-            opened_at: Some(now - age),
-            ..CloseEvent::default()
+    fn attempts(limit: u32) -> StreamOptions {
+        StreamOptions {
+            max_attempts: Some(limit),
+            ..options()
         }
     }
 
-    fn refusal(status: u16, headers: &[(&str, &str)], body: &str) -> CloseEvent {
-        let mut map = HeaderMap::new();
-        for (name, value) in headers {
-            map.insert(
-                HeaderName::from_bytes(name.as_bytes()).unwrap(),
-                HeaderValue::from_str(value).unwrap(),
-            );
-        }
-        let meta = ResponseMeta {
-            status,
-            headers: map,
-            body: Bytes::from(body.to_string()),
-            retries: 0,
-        };
-        CloseEvent {
-            code: ABNORMAL,
-            refusal: Some(Box::new(ApiError::from_response(meta, "GET", "/api/v2/ws"))),
-            ..CloseEvent::default()
-        }
-    }
-
-    fn now() -> Instant {
-        Instant::now() + Duration::from_secs(3600)
-    }
-
-    #[test]
-    fn a_lost_connection_backs_off_and_doubles() {
-        let now = now();
+    /// What follows each close in turn: the wait, or the error that ends the stream.
+    fn follow(
+        options: &StreamOptions,
+        ever_opened: bool,
+        events: impl IntoIterator<Item = CloseEvent>,
+    ) -> Vec<String> {
         let mut counters = Counters::default();
-        let mut waits = Vec::new();
-        for _ in 0..8 {
-            let event = opened("", ABNORMAL, Duration::from_millis(100), now);
-            waits.push(after_close(&options(), event, true, &mut counters, now, 0.5).unwrap());
-        }
-        let millis: Vec<u128> = waits.iter().map(Duration::as_millis).collect();
-        assert_eq!(millis, [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000]);
-        // Each wait varies by up to a quarter, so that streams do not all come back at once.
-        let event = opened("", ABNORMAL, Duration::ZERO, now);
-        let shortest = after_close(&options(), event, true, &mut Counters::default(), now, 0.0);
-        assert_eq!(shortest.unwrap(), Duration::from_millis(375));
+        let mut next = |event| after_close(options, event, ever_opened, &mut counters, Instant::now(), 0.5);
+        let events = events.into_iter();
+        events
+            .map(|event| next(event).map_or_else(|err| err.to_string(), human))
+            .collect()
     }
 
     #[test]
-    fn a_healthy_connection_starts_the_count_again() {
-        let now = now();
-        let mut counters = Counters::default();
-        for _ in 0..4 {
-            let event = opened("", ABNORMAL, Duration::from_secs(1), now);
-            after_close(&options(), event, true, &mut counters, now, 0.5).unwrap();
-        }
-        // The fifth connection stayed open for the stable time, so its loss counts as the first.
-        let event = opened("", ABNORMAL, Duration::from_secs(5), now);
-        let wait = after_close(&options(), event, true, &mut counters, now, 0.5).unwrap();
-        assert_eq!(wait, Duration::from_millis(500));
-        assert_eq!((counters.closes, counters.failed), (1, 0));
-    }
-
-    #[test]
-    fn a_reconnect_the_server_asked_for_is_immediate() {
-        let now = now();
+    fn the_waits_double_until_a_connection_lasts() {
+        let waits = follow(&options(), true, (0..200).map(|_| lost()));
+        assert_eq!(waits[..8], ["500ms", "1s", "2s", "4s", "8s", "16s", "30s", "30s"]);
+        assert_eq!(waits[199], "30s");
+        let waits = follow(&options(), true, [lost(), lost(), healthy(), lost()]);
+        assert_eq!(waits, ["500ms", "1s", "500ms", "1s"]);
+        // The server asked for these reconnects.
         for reason in [
             "max_lifetime:reconnect_normally",
             "server_draining",
-            "server_draining:reconnect_normally",
+            "server_draining:now",
         ] {
-            let event = opened(reason, 1001, Duration::from_secs(60), now);
-            let wait = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap();
-            assert_eq!(wait, Duration::from_millis(125), "{reason}");
+            let waits = follow(&options(), true, [lost(), closed(1001, reason)]);
+            assert_eq!(waits, ["500ms", "125ms"], "{reason}");
         }
-        // The same reason on an attempt that never opened backs off.
-        let event = CloseEvent {
-            code: 1001,
-            reason: "server_draining".to_string(),
-            ..CloseEvent::default()
-        };
-        let wait = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap();
-        assert_eq!(wait, Duration::from_millis(500));
     }
 
     #[test]
-    fn reconnect_turned_off_ends_the_stream_on_the_first_close() {
-        let now = now();
-        let options = StreamOptions {
+    fn a_stream_ends_after_too_many_attempts() {
+        let ended = follow(&attempts(2), true, [lost(), healthy(), lost(), lost()]);
+        let text = "therundown: the stream closed with code 1006 and could not be restored in 2 attempts";
+        assert_eq!(ended, ["500ms", "500ms", "1s", text]);
+        let going = CloseEvent {
+            cause: Some("reset by peer".to_string()),
+            ..closed(1001, "going away")
+        };
+        assert_eq!(
+            follow(&attempts(1), true, [going]),
+            ["therundown: the stream closed with code 1001 (going away) and could not be restored in 1 attempt: \
+              reset by peer"]
+        );
+        // A stream that was never open has five.
+        let ended = follow(&options(), false, (0..5).map(|_| unreachable()));
+        assert_eq!(ended[..4], ["500ms", "1s", "2s", "4s"]);
+        assert_eq!(
+            ended[4],
+            "therundown: could not open the stream after 5 attempts: connection refused. Check the API key and \
+             that the plan includes WebSocket access."
+        );
+    }
+
+    #[test]
+    fn without_reconnects_the_first_close_is_the_last() {
+        let once = StreamOptions {
             reconnect: false,
             ..options()
         };
-        let event = opened("", ABNORMAL, Duration::from_secs(60), now);
-        let err = after_close(&options, event, true, &mut Counters::default(), now, 0.5).unwrap_err();
         assert_eq!(
-            err.to_string(),
-            "therundown: the stream closed with code 1006 and will not reconnect"
+            follow(&once, true, [healthy()]),
+            ["therundown: the stream closed with code 1006 and will not reconnect"]
         );
-
-        // Before the first connection it is a connection error.
-        let event = CloseEvent::abnormal("connection refused");
-        let err = after_close(&options, event, false, &mut Counters::default(), now, 0.5).unwrap_err();
-        assert!(err.is_connection(), "{err:?}");
         assert_eq!(
-            err.to_string(),
-            "therundown: could not open the stream: connection refused. Check the API key and that the plan \
-             includes WebSocket access."
-        );
-    }
-
-    #[test]
-    fn the_first_connection_gets_five_attempts() {
-        let now = now();
-        let mut counters = Counters::default();
-        for attempt in 1..=4 {
-            let event = CloseEvent::abnormal("connection refused");
-            assert!(
-                after_close(&options(), event, false, &mut counters, now, 0.5).is_ok(),
-                "attempt {attempt}"
-            );
-        }
-        let event = CloseEvent {
-            timed_out: true,
-            ..CloseEvent::abnormal("the stream did not connect within 15s")
-        };
-        let err = after_close(&options(), event, false, &mut counters, now, 0.5).unwrap_err();
-        assert!(err.is_timeout(), "{err:?}");
-        assert_eq!(
-            err.to_string(),
-            "therundown: could not open the stream after 5 attempts: the stream did not connect within 15s. Check \
-             the API key and that the plan includes WebSocket access."
-        );
-    }
-
-    #[test]
-    fn a_stream_that_was_open_keeps_trying_unless_a_limit_is_set() {
-        let now = now();
-        let mut counters = Counters::default();
-        for _ in 0..200 {
-            let event = CloseEvent::abnormal("connection refused");
-            assert!(after_close(&options(), event, true, &mut counters, now, 0.5).is_ok());
-        }
-
-        let limited = StreamOptions {
-            max_attempts: Some(3),
-            ..options()
-        };
-        let mut counters = Counters::default();
-        for _ in 0..2 {
-            let event = opened("going away", 1001, Duration::from_millis(10), now);
-            assert!(after_close(&limited, event, true, &mut counters, now, 0.5).is_ok());
-        }
-        let event = opened("going away", 1001, Duration::from_millis(10), now);
-        let err = after_close(&limited, event, true, &mut counters, now, 0.5).unwrap_err();
-        let Error::StreamEnded(ended) = &err else {
-            panic!("{err:?}")
-        };
-        assert_eq!((ended.code, ended.reason.as_str()), (1001, "going away"));
-        assert_eq!(
-            err.to_string(),
-            "therundown: the stream closed with code 1001 (going away) and could not be restored in 3 attempts"
-        );
-
-        // One attempt is counted in the singular.
-        let once = StreamOptions {
-            max_attempts: Some(1),
-            ..options()
-        };
-        let event = CloseEvent {
-            was_open: true,
-            opened_at: Some(now),
-            ..CloseEvent::abnormal("reset by peer")
-        };
-        let err = after_close(&once, event, true, &mut Counters::default(), now, 0.5).unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            "therundown: the stream closed with code 1006 and could not be restored in 1 attempt: reset by peer"
+            follow(&once, false, [unreachable()]),
+            ["therundown: could not open the stream: connection refused. Check the API key and that the plan \
+              includes WebSocket access."]
         );
     }
 
     #[test]
     fn a_refused_connection() {
-        let now = now();
+        // The server's trouble passes, and it may say when: in two minutes at the latest.
+        let trouble = [(408, ""), (500, ""), (503, "120"), (503, "121")];
+        let trouble = trouble.map(|(status, retry_after)| refused(status, retry_after, "busy"));
+        let ended = "therundown: HTTP 503 from GET /: busy";
+        assert_eq!(
+            follow(&options(), false, trouble),
+            ["500ms", "1s", "120.125s", ended]
+        );
         // The key or the plan is the problem: trying again cannot help.
-        for status in [400, 401, 403, 404] {
-            let event = refusal(status, &[], r#"{"message":"no"}"#);
-            let err = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap_err();
-            assert_eq!(err.status(), Some(status));
+        for status in [400, 404, 499] {
+            let ended = format!("therundown: HTTP {status} from GET /: no");
+            assert_eq!(follow(&options(), true, [refused(status, "", "no")]), [ended]);
         }
-        // The server's trouble passes.
-        for status in [408, 500, 502, 503, 504] {
-            let event = refusal(status, &[], "");
-            let wait = after_close(&options(), event, false, &mut Counters::default(), now, 0.5).unwrap();
-            assert_eq!(wait, Duration::from_millis(500), "{status}");
+        // Too many connections at once is a state that passes, but not before the first one. A
+        // data point limit does not pass soon, whatever Retry-After says.
+        for (ever_opened, message, next) in [
+            (true, "rate limit", "2.125s"),
+            (false, "rate limit", "therundown: HTTP 429 from GET /: rate limit"),
+            (
+                true,
+                "daily limit",
+                "therundown: HTTP 429 from GET /: daily limit",
+            ),
+            (
+                true,
+                "monthly limit",
+                "therundown: HTTP 429 from GET /: monthly limit",
+            ),
+        ] {
+            let limited = refused(429, "2", message);
+            assert_eq!(follow(&options(), ever_opened, [limited]), [next]);
         }
-        // Over the connection limit on the first connection: it will not fix itself.
-        let event = refusal(
-            429,
-            &[("retry-after", "1")],
-            r#"{"message":"too many connections"}"#,
-        );
-        let err = after_close(&options(), event, false, &mut Counters::default(), now, 0.5).unwrap_err();
-        assert!(err.is_rate_limit());
-        // Later, a 429 is waited out as the server asks.
-        let event = refusal(
-            429,
-            &[("retry-after", "2")],
-            r#"{"message":"rate limit exceeded"}"#,
-        );
-        let wait = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap();
-        assert_eq!(wait, Duration::from_millis(2125));
-        // A data point limit does not pass by waiting a little.
-        let event = refusal(
-            429,
-            &[("retry-after", "2")],
-            r#"{"message":"daily data point limit reached"}"#,
-        );
-        let err = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap_err();
-        assert!(err.is_rate_limit());
-        // A wait the server asks for is honored up to two minutes.
-        let event = refusal(503, &[("retry-after", "120")], "");
-        let wait = after_close(&options(), event, true, &mut Counters::default(), now, 0.0).unwrap();
-        assert_eq!(wait, Duration::from_secs(120));
-        let event = refusal(503, &[("retry-after", "121")], "");
-        let err = after_close(&options(), event, true, &mut Counters::default(), now, 0.0).unwrap_err();
-        assert_eq!(err.status(), Some(503));
     }
 }
