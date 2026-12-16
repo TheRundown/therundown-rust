@@ -699,22 +699,16 @@ def emit_contract_test(api: Api) -> str:
     for op in api.operations:
         sample = testdata.sample_call(op)
         args = [
-            str(int(arg["value"])) if path_is_int(p) else rust_string(arg["value"])
-            for arg, p in zip(sample["pathArgs"], op.path_params)
+            str(int(value)) if path_is_int(p) else rust_string(value)
+            for value, p in zip(sample.path_args, op.path_params)
         ]
-        values = {a["name"]: a["value"] for a in sample["queryArgs"]}
-        args += [literal(p, values[p.name]) for p in required_params(op)]
-        request = f"{op.http_method} {sample['expectedPath']}"
-        if sample["expectedQuery"]:
-            request += "?" + "&".join(f"{name}={value}" for name, value in sample["expectedQuery"])
-        if op.body is not None:
-            body = json.dumps(sample["body"], sort_keys=True, separators=(",", ":"))
-            args.append(f'body(r#"{body}"#)')
-            request += " " + body
+        args += [literal(p, sample.query_args[p.name]) for p in required_params(op)]
+        if sample.body:
+            args.append(f'body(r#"{sample.body}"#)')
         calls = [f"{snake(r)}()" for r in op.resource] + [f"{snake(op.method)}({', '.join(args)})"]
-        calls += [f"{ident(p.name)}({literal(p, values[p.name])})" for p in optional_params(op)]
+        calls += [f"{ident(p.name)}({literal(p, sample.query_args[p.name])})" for p in optional_params(op)]
         uses.update(p.enum.name for p in op.query_params if p.enum)
-        rows.append(f'    {op.id}: r#"{request}"#,\n')
+        rows.append(f'    {op.id}: r#"{sample.request}"#,\n')
         line = "        |client| client"
         for call in calls + ["send()"]:
             if len(line) + len(call) > 98:
