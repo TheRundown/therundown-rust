@@ -74,7 +74,8 @@ async fn a_stream_delivers_messages_until_it_is_closed() {
     assert_eq!(tokio::join!(number(&stream), number(&stream)), (2, 3));
 
     stream.close().await;
-    assert_eq!(connection.close_status().await, Some(1000));
+    // The close handshake is done by now, so there is nothing to wait for.
+    assert_eq!(connection.close_status().now_or_never(), Some(Some(1000)));
     assert_eq!(stream.state(), StreamState::Closed);
     assert!(
         closes.try_recv().is_err(),
