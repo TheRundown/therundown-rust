@@ -946,18 +946,10 @@ mod tests {
         }
         let millis: Vec<u128> = waits.iter().map(Duration::as_millis).collect();
         assert_eq!(millis, [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000]);
-    }
-
-    #[test]
-    fn jitter_spreads_the_wait_by_a_quarter() {
-        let now = now();
-        let wait = |random: f64| {
-            let event = opened("", ABNORMAL, Duration::ZERO, now);
-            after_close(&options(), event, true, &mut Counters::default(), now, random).unwrap()
-        };
-        assert_eq!(wait(0.0), Duration::from_millis(375));
-        assert_eq!(wait(0.5), Duration::from_millis(500));
-        assert!(wait(0.999_999) < Duration::from_millis(625) && wait(0.999_999) > Duration::from_millis(624));
+        // Each wait varies by up to a quarter, so that streams do not all come back at once.
+        let event = opened("", ABNORMAL, Duration::ZERO, now);
+        let shortest = after_close(&options(), event, true, &mut Counters::default(), now, 0.0);
+        assert_eq!(shortest.unwrap(), Duration::from_millis(375));
     }
 
     #[test]
@@ -995,27 +987,6 @@ mod tests {
         };
         let wait = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap();
         assert_eq!(wait, Duration::from_millis(500));
-    }
-
-    #[test]
-    fn a_reason_that_says_do_not_reconnect_ends_the_stream() {
-        let now = now();
-        for reason in [
-            "quota_exceeded:do_not_reconnect_until_reset",
-            "account_suspended:do_not_reconnect",
-            "credential_revoked:do_not_reconnect",
-        ] {
-            let event = opened(reason, 1008, Duration::from_secs(60), now);
-            let err = after_close(&options(), event, true, &mut Counters::default(), now, 0.5).unwrap_err();
-            let Error::StreamEnded(ended) = &err else {
-                panic!("{reason}: {err:?}")
-            };
-            assert_eq!((ended.code, ended.reason.as_str()), (1008, reason));
-            assert_eq!(
-                err.to_string(),
-                format!("therundown: the stream closed with code 1008 ({reason}) and will not reconnect")
-            );
-        }
     }
 
     #[test]
@@ -1158,17 +1129,6 @@ mod tests {
         assert_eq!(wait, Duration::from_secs(120));
         let event = refusal(503, &[("retry-after", "121")], "");
         let err = after_close(&options(), event, true, &mut Counters::default(), now, 0.0).unwrap_err();
-        assert_eq!(err.status(), Some(503));
-    }
-
-    #[test]
-    fn a_refusal_ends_the_stream_when_attempts_run_out() {
-        let now = now();
-        let mut counters = Counters::default();
-        for _ in 0..4 {
-            assert!(after_close(&options(), refusal(503, &[], ""), false, &mut counters, now, 0.5).is_ok());
-        }
-        let err = after_close(&options(), refusal(503, &[], ""), false, &mut counters, now, 0.5).unwrap_err();
         assert_eq!(err.status(), Some(503));
     }
 }

@@ -75,6 +75,8 @@ async fn without_a_key_only_the_calls_that_need_none_are_sent() {
         assert!(!client.has_api_key());
         let refused = client.events().get("evt-1").send().await;
         assert!(matches!(refused, Err(Error::MissingApiKey)), "{refused:?}");
+        let stream = client.stream().markets().connect().await;
+        assert!(matches!(stream, Err(Error::MissingApiKey)), "{stream:?}");
         client.sports().list().send().await.unwrap();
         client
             .request("GET", "/api/v2/events/evt-1")
