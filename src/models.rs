@@ -2474,7 +2474,7 @@ pub struct DislocationsResponse {
     pub dislocations: Vec<DislocationRow>,
 }
 
-/// The `OddsSampleUpgradeOption` object of the API.
+/// A plan to upgrade to, with its price and what it includes.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
