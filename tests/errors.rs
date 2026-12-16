@@ -157,7 +157,8 @@ async fn a_429_reports_its_figures_and_its_wait() {
 
 #[tokio::test]
 async fn a_refused_connection_keeps_its_cause() {
-    let client = client(&dead_url().await);
+    let (url, _port) = dead_url();
+    let client = client(&url);
     let err = client.sports().list().send().await.unwrap_err();
     assert!(err.is_connection() && !err.is_timeout(), "{err:?}");
     let text = err.to_string();

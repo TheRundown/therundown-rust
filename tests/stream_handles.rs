@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use futures_util::{FutureExt, StreamExt};
 use serde_json::json;
 use support::server::{dead_url, Reply, KEY_HEADER};
-use support::ws::{error, message, until, within, WsServer};
+use support::ws::{error, message, WsServer};
+use support::{until, within};
 use therundown::stream::{
     Channel, MultiplexedStream, Stream, StreamMessage, StreamState, Subscription, SubscriptionParams,
 };
@@ -231,7 +232,8 @@ async fn a_key_sent_in_the_query_stays_out_of_stream_errors() {
     assert_eq!(api.message, format!("forbidden: {target}"));
 
     // A connection that cannot be made at all still says why.
-    let client = support::builder(&dead_url().await).api_key(key).query_auth(true);
+    let (url, _port) = dead_url();
+    let client = support::builder(&url).api_key(key).query_auth(true);
     let request = client.build().unwrap().stream().multiplexed().reconnect(false);
     let err = request.connect().await.unwrap_err();
     assert!(err.is_connection());

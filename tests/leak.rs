@@ -61,7 +61,8 @@ fn url(seen: &Seen) -> String {
 #[tokio::test]
 async fn a_connection_error() {
     for key in KEYS {
-        let client = builder(&dead_url().await, key).build().unwrap();
+        let (url, _port) = dead_url();
+        let client = builder(&url, key).build().unwrap();
         let refused = client.events().get("evt-1").send().await.unwrap_err();
         assert!(refused.is_connection());
         assert_clean_error(&refused);

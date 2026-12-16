@@ -5,8 +5,8 @@ mod support;
 
 use std::time::Duration;
 
-use support::builder;
 use support::server::{Reply, TestServer, SPORTS_BODY};
+use support::{builder, pass, until};
 use therundown::models::{ParlayBookRequest, SportsResponse};
 use therundown::{ClientBuilder, Response, Result};
 
@@ -79,8 +79,10 @@ async fn a_retry_waits_as_long_as_the_api_asks() {
 async fn the_longest_retry_after_waited_for_is_a_minute_unless_it_is_set() {
     let limited = |seconds| Reply::status(429).header("Retry-After", seconds);
     let server = TestServer::always(limited("60")).await;
-    let waiting = call(builder(&server.url).max_retries(1));
-    assert!(tokio::time::timeout(ms(400), waiting).await.is_err());
+    let waiting = tokio::spawn(call(builder(&server.url).max_retries(1)));
+    until(|| server.count() == 1).await;
+    tokio::time::sleep(ms(200)).await;
+    assert!(!waiting.is_finished());
     assert_eq!(server.count(), 1);
 
     let server = TestServer::always(limited("61")).await;
@@ -118,14 +120,19 @@ async fn a_post_is_sent_again_with_its_body() {
 
 #[tokio::test]
 async fn an_answer_that_takes_too_long_is_a_timeout_and_is_tried_again() {
-    let silent = ok().after(LONG);
+    let silent = ok().after(LONG * 9);
     let stalled = ok().header("Content-Length", "1000");
     for reply in [silent, stalled] {
         let server = TestServer::always(reply).await;
-        let client = builder(&server.url).timeout(ms(100)).max_retries(1);
-        let err = call(client.retry_initial_delay(ms(1))).await.unwrap_err();
+        let client = builder(&server.url).timeout(LONG).max_retries(1);
+        let waiting = tokio::spawn(call(client.retry_initial_delay(ms(1))));
+        for requests in 1..=2 {
+            until(|| server.count() == requests).await;
+            pass(LONG).await;
+        }
+        let err = waiting.await.unwrap().unwrap_err();
         assert!(err.is_timeout(), "{err:?}");
-        assert_eq!(err.to_string(), "therundown: the request timed out after 100ms");
+        assert_eq!(err.to_string(), "therundown: the request timed out after 20s");
         assert_eq!(server.count(), 2);
     }
 }

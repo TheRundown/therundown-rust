@@ -12,7 +12,7 @@ use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::redirect::Policy;
 use serde_json::{json, Value};
 use support::server::{sports_server, Reply, TestServer, KEY_HEADER, SPORTS_BODY};
-use support::{builder, client, invalid, TEST_KEY};
+use support::{builder, client, invalid, pass, until, TEST_KEY};
 use therundown::resources::SportsListRequest;
 use therundown::{Client, ClientBuilder, OddsFormat};
 
@@ -191,16 +191,25 @@ async fn a_call_header_replaces_the_clients_for_that_call_and_neither_replaces_t
 
 #[tokio::test]
 async fn a_calls_own_timeout_and_retries_are_for_that_call_only() {
-    let server = TestServer::always(Reply::status(503).after(ms(300))).await;
+    let server = TestServer::always(Reply::status(503).after(ms(20_000))).await;
     let client = builder(&server.url)
         .max_retries(1)
         .retry_initial_delay(ms(1))
         .build()
         .unwrap();
-    let call = client.sports().list().timeout(ms(50)).max_retries(0);
-    assert!(call.send().await.unwrap_err().is_timeout());
-    assert_eq!(server.count(), 1);
-    assert!(client.sports().list().send().await.unwrap_err().is_server());
+    let own = client.sports().list().timeout(ms(10_000)).max_retries(0);
+    let own = tokio::spawn(own.send());
+    until(|| server.count() == 1).await;
+    pass(ms(10_000)).await;
+    assert!(own.await.unwrap().unwrap_err().is_timeout());
+
+    // The next call waits for the answer, and is tried again.
+    let next = tokio::spawn(client.sports().list().send());
+    for requests in 2..=3 {
+        until(|| server.count() == requests).await;
+        pass(ms(20_000)).await;
+    }
+    assert!(next.await.unwrap().unwrap_err().is_server());
     assert_eq!(server.count(), 3);
 }
 

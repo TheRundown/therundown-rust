@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use futures_util::FutureExt;
 use support::server::{Reply, KEY_HEADER};
-use support::ws::{error, message, within, WsConn, WsServer};
-use support::{invalid, TEST_KEY};
+use support::ws::{error, message, WsConn, WsServer};
+use support::{invalid, within, TEST_KEY};
 use therundown::stream::{MarketsStreamRequest, Stream, StreamCloseInfo, StreamMessage, StreamState};
 use therundown::{Error, RateLimitType, VERSION};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
