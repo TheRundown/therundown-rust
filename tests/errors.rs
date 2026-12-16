@@ -162,10 +162,8 @@ async fn a_refused_connection_keeps_its_cause() {
     let err = client.sports().list().send().await.unwrap_err();
     assert!(err.is_connection() && !err.is_timeout(), "{err:?}");
     let text = err.to_string();
-    assert!(
-        text.starts_with("therundown: could not reach the API: "),
-        "{text}"
-    );
+    let reason = text.strip_prefix("therundown: could not reach the API: ");
+    assert!(reason.unwrap().contains("refused"), "{text}");
     assert!(err.source().is_some());
     assert_eq!((err.status(), err.request_id()), (None, None));
 }
