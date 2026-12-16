@@ -22,6 +22,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
 use super::server::{read_request, Reply, Seen};
+use super::within;
 
 type Refuse = dyn Fn(usize, &Seen) -> Option<Reply> + Send + Sync;
 
@@ -244,28 +245,6 @@ async fn serve(mut stream: TcpStream, state: Arc<State>, accepted: mpsc::Unbound
         while matches!(socket.get_mut().read(&mut [0; 256]).await, Ok(1..)) {}
         let _ = hung_up_sender.send(());
     }
-}
-
-/// What a future gives. It fails the test when that takes far longer than it should.
-#[track_caller]
-pub fn within<T>(future: impl Future<Output = T>) -> impl Future<Output = T> {
-    let caller = Location::caller();
-    async move {
-        match timeout(Duration::from_secs(10), future).await {
-            Ok(value) => value,
-            Err(_) => panic!("nothing happened in time at {caller}"),
-        }
-    }
-}
-
-/// Waits until something is so.
-#[track_caller]
-pub fn until(is_so: impl Fn() -> bool) -> impl Future<Output = ()> {
-    within(async move {
-        while !is_so() {
-            sleep(Duration::from_millis(2)).await;
-        }
-    })
 }
 
 /// What the `next` of a stream gives.

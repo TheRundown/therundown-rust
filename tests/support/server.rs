@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::task::JoinHandle;
 
 pub const SPORTS_BODY: &str = r#"{"sports":[{"sport_id":4,"sport_name":"NBA"}]}"#;
@@ -196,10 +196,11 @@ pub async fn sports_server() -> TestServer {
     TestServer::always(Reply::json(200, SPORTS_BODY)).await
 }
 
-/// The address of a local port where nothing listens.
-pub async fn dead_url() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free local port");
-    format!("http://{}", listener.local_addr().unwrap())
+/// The address of a local port that refuses connections for as long as the socket is kept.
+pub fn dead_url() -> (String, TcpSocket) {
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    (format!("http://{}", socket.local_addr().unwrap()), socket)
 }
 
 async fn serve(mut stream: TcpStream, handler: Arc<Handler>, log: Arc<Mutex<Vec<Seen>>>) {

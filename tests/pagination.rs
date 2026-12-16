@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use support::client;
 use support::server::{Reply, TestServer};
+use support::{client, pass, until};
 use therundown::models::FuturesEvent;
 use therundown::Paginator;
 
@@ -129,7 +129,7 @@ async fn an_error_comes_once_and_ends_the_walk() {
 
 #[tokio::test]
 async fn a_page_is_asked_for_when_it_is_needed_and_only_once() {
-    let slow = page(&["e3"], "").after(Duration::from_millis(400));
+    let slow = page(&["e3"], "").after(Duration::from_secs(20));
     let server = paged("cursor", [("", page(&["e1", "e2"], "a")), ("a", slow)]).await;
     let mut futures = client(&server.url).futures().list(4).items();
     assert_eq!(server.count(), 0);
@@ -137,8 +137,10 @@ async fn a_page_is_asked_for_when_it_is_needed_and_only_once() {
     futures.next().await.unwrap().unwrap();
     assert_eq!(server.count(), 1);
     // A caller that stops waiting loses nothing: the next call waits for the same page.
-    let wait = tokio::time::timeout(Duration::from_millis(100), futures.next());
-    assert!(wait.await.is_err());
+    tokio::select! {
+        _ = futures.next() => panic!("the page is not there yet"),
+        () = until(|| server.count() == 2) => pass(Duration::from_secs(20)).await,
+    }
     let third = futures.next().await.unwrap().unwrap();
     assert_eq!(third.event_id.as_deref(), Some("e3"));
     assert_eq!(server.count(), 2);
