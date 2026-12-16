@@ -7,8 +7,9 @@ use crate::enums::{OddsFormat, ParticipantType};
 use crate::error::Result;
 use crate::models::{
     AvailableMarket, ChartResponse, EventMarket, MarketDefinition, MarketDeltaResponse,
-    MarketHistoryResponse, MarketParticipantsResponse, OpeningPricesResponse,
+    MarketHistoryResponse, MarketLinePriceHistory, MarketParticipantsResponse, OpeningPricesResponse,
 };
+use crate::pagination::Paginator;
 use crate::query::Query;
 use crate::response::Response;
 use crate::transport::{path_segment, require_items, require_segment, require_text, CallOptions, Operation};
@@ -136,14 +137,16 @@ impl Markets<'_> {
     ///
     /// Returns recorded price changes for the requested markets and sportsbooks, subject to your
     /// plan's historical-data access. Data can be available before, during, or after an event as
-    /// prices are recorded. Each response is bounded by the requested limit. Each market is read
-    /// on its own. `affiliate_ids` is optional and takes any number of sportsbook ids; omitted
-    /// means every sportsbook your plan includes.
+    /// prices are recorded. Each page is bounded by the requested limit. While `meta.has_more` is
+    /// `true`, older rows are left to read: send the same request again with `cursor` set to
+    /// `meta.next_cursor`. Each market is read on its own.
     ///
     /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
     ///
     /// `GET /api/v2/events/{eventID}/markets/history`. Optional parameters are methods on the
     /// request this returns.
+    ///
+    /// `send` returns one page. `items` walks every page and yields each item.
     pub fn history(&self, event_id: impl Into<String>) -> MarketsHistoryRequest {
         MarketsHistoryRequest {
             client: self.client.clone(),
@@ -154,6 +157,7 @@ impl Markets<'_> {
             from: None,
             to: None,
             limit: None,
+            cursor: None,
             main_line: None,
             options: CallOptions::default(),
         }
@@ -445,10 +449,11 @@ impl MarketsAvailableRequest {
         self
     }
 
-    /// UTC offset in minutes for the date boundary. US zone values change with daylight saving
-    /// time (daylight / standard), so use the value in effect on the date you request. Eastern
-    /// `240` / `300`, Central `300` / `360`, Mountain `360` / `420`, Pacific `420` / `480`.
-    /// Without this, the API day boundary is midnight UTC. Default: 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -548,10 +553,11 @@ impl MarketsAvailableByDateRequest {
         self
     }
 
-    /// UTC offset in minutes for the date boundary. US zone values change with daylight saving
-    /// time (daylight / standard), so use the value in effect on the date you request. Eastern
-    /// `240` / `300`, Central `300` / `360`, Mountain `360` / `420`, Pacific `420` / `480`.
-    /// Without this, the API day boundary is midnight UTC. Default: 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -728,6 +734,7 @@ pub struct MarketsHistoryRequest {
     from: Option<String>,
     to: Option<String>,
     limit: Option<i64>,
+    cursor: Option<String>,
     main_line: Option<bool>,
     options: CallOptions,
 }
@@ -776,11 +783,21 @@ impl MarketsHistoryRequest {
         self
     }
 
-    /// Maximum rows: 1 to 5000, default 1000; invalid or out-of-range input reverts to 1000.
-    /// Without main_line this is applied per requested market; main-line reads enforce their own
-    /// bounded result selection.
+    /// Maximum rows on each page, default 1000. A value above 5000 returns up to 5000 rows; zero,
+    /// a negative number, or a non-numeric value uses 1000. Without `main_line`, the limit
+    /// applies to each requested market, and one response carries at most 15,000 rows. With
+    /// `main_line=true`, it applies to the whole response.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
+        self
+    }
+
+    /// Page token. Leave it out for the first page. While `meta.has_more` is `true`, send the
+    /// same request again with `cursor` set to `meta.next_cursor` to read older rows. The token
+    /// is opaque, so pass it back unchanged. An invalid token, or one used with a different
+    /// `main_line` setting, returns HTTP 400.
+    pub fn cursor(mut self, value: impl Into<String>) -> Self {
+        self.cursor = Some(value.into());
         self
     }
 
@@ -802,6 +819,7 @@ impl MarketsHistoryRequest {
         query.text("from", self.from.as_deref());
         query.text("to", self.to.as_deref());
         query.scalar("limit", self.limit);
+        query.text("cursor", self.cursor.as_deref());
         query.scalar("main_line", self.main_line);
         Ok(Operation {
             method: "GET",
@@ -816,6 +834,23 @@ impl MarketsHistoryRequest {
     pub async fn send(self) -> Result<Response<MarketHistoryResponse>> {
         let operation = self.operation()?;
         self.client.execute(operation, &self.options).await
+    }
+
+    /// Walks every page and yields each item. Each page is one request, made when the previous
+    /// page has been read to its end. The first error ends the walk.
+    ///
+    /// Read it with `next().await`, or as a `futures` stream.
+    pub fn items(self) -> Paginator<MarketLinePriceHistory> {
+        let start = self.cursor.clone().unwrap_or_default();
+        Paginator::new(start, move |cursor: String| {
+            let mut request = self.clone();
+            request.cursor = if cursor.is_empty() { None } else { Some(cursor) };
+            async move {
+                let page = request.send().await?.data;
+                let next = page.meta.as_ref().and_then(|value| value.next_cursor.clone());
+                Ok((page.history, next.unwrap_or_default()))
+            }
+        })
     }
 }
 
@@ -952,8 +987,8 @@ impl MarketsLineHistoryRequest {
         self
     }
 
-    /// Maximum history rows (per market for the event-wide history route); valid range 1 to 5000,
-    /// default 1000. Nonnumeric/out-of-range values revert to1000.
+    /// Maximum points across all returned sportsbooks, default 1000. A value above 5000 returns
+    /// up to 5000 points; zero, a negative number, or a non-numeric value uses 1000.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1043,8 +1078,10 @@ impl MarketsPriceHistoryRequest {
         self
     }
 
-    /// Maximum history rows (per market for the event-wide history route); valid range 1 to 5000,
-    /// default 1000. Nonnumeric/out-of-range values revert to1000.
+    /// Maximum rows across all requested IDs, newest first, default 1000. A value above 5000
+    /// returns up to 5000 rows; zero, a negative number, or a non-numeric value uses 1000. This
+    /// route has no paging and its `meta.has_more` is always `false`: when `meta.count` equals
+    /// your limit, use `from` and `to` to read the older rows.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1220,9 +1257,11 @@ impl MarketsDeltaRequest {
         self
     }
 
-    /// Echo meta.affiliate_visibility_token from the snapshot and every subsequent delta
-    /// response. A changed enabled-book set returns reset_required; replace retained data from a
-    /// fresh snapshot rather than continuing the old cursor.
+    /// The `meta.affiliate_visibility_token` from the response that gave you your starting
+    /// cursor. Send it on every poll. It identifies the set of sportsbooks that were available at
+    /// that time. Without it, the request still returns changes, but every response sets
+    /// `meta.reset_required` to `true`. If the set has changed since, the API returns HTTP 409
+    /// with no changes.
     pub fn affiliate_visibility_token(mut self, value: impl Into<String>) -> Self {
         self.affiliate_visibility_token = Some(value.into());
         self

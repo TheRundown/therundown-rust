@@ -131,10 +131,11 @@ impl FuturesListRequest {
         self
     }
 
-    /// UTC offset in minutes for the date boundary. US zone values change with daylight saving
-    /// time (daylight / standard), so use the value in effect on the date you request. Eastern
-    /// `240` / `300`, Central `300` / `360`, Mountain `360` / `420`, Pacific `420` / `480`.
-    /// Without this, the API day boundary is midnight UTC. Default: 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self

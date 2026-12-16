@@ -639,6 +639,7 @@ async fn v2_get_market_history_by_event() {
             ("from", "2026-12-06T18:30:00Z"),
             ("to", "2026-12-06T18:30:00Z"),
             ("limit", "25"),
+            ("cursor", "abc123"),
             ("main_line", "true"),
         ],
         body: None,
@@ -654,6 +655,7 @@ async fn v2_get_market_history_by_event() {
             .from("2026-12-06T18:30:00Z")
             .to("2026-12-06T18:30:00Z")
             .limit(25)
+            .cursor("abc123")
             .main_line(true)
             .send()
             .await

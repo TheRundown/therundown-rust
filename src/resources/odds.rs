@@ -242,12 +242,12 @@ impl Odds<'_> {
 
     /// Gets cross-venue dislocations.
     ///
-    /// Scan a single event for ranked positive-edge dislocations where prediction exchanges or
-    /// retail sportsbooks quote a price richer than the de-vigged fair-value sportsbook consensus
-    /// for prematch two-way markets. Authenticate with X-TheRundown-Key (recommended) or key=.
-    /// Requires Ultra+ API access (Ultra, Super, Mega, Max or Enterprise); web access separately
-    /// admits Pro+ and active HedgeMaker pass or add-on sessions. Exchanges never vote in the
-    /// sportsbook consensus core.
+    /// Scan a single event for ranked positive-edge dislocations where prediction exchanges
+    /// (Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini, Matchbook) or retail
+    /// sportsbooks quote a price richer than the de-vigged fair-value sportsbook consensus across
+    /// all prematch markets (moneyline, spread, total, halves/quarters, team totals, player
+    /// props, and 3-way markets). Served from an event-driven in-memory engine
+    /// (meta.source=memory). Authenticate with X-TheRundown-Key (recommended) or key=.
     ///
     /// - `event_id`: required event identifier.
     ///
@@ -277,10 +277,11 @@ impl Odds<'_> {
     /// Gets event cross-venue dislocations.
     ///
     /// Path-parameter equivalent of GET /api/v2/odds/dislocations. Scans a single event for
-    /// ranked positive-edge dislocations across prediction exchanges and/or retail sportsbooks
-    /// versus de-vigged fair-value sportsbook consensus. Authenticate with X-TheRundown-Key
-    /// (recommended) or key=. Requires Ultra+ API access; web access separately admits Pro+ and
-    /// active HedgeMaker pass or add-on sessions.
+    /// ranked positive-edge dislocations across prediction exchanges (Kalshi, Polymarket,
+    /// Polymarket US, Novig, ProphetX, Gemini, Matchbook) and/or retail sportsbooks versus
+    /// de-vigged fair-value sportsbook consensus across all prematch markets (moneyline, spread,
+    /// total, halves/quarters, team totals, player props, and 3-way). Served from an event-driven
+    /// in-memory engine (meta.source=memory).
     ///
     /// - `event_id`: canonical V2 event identifier.
     ///
@@ -310,10 +311,11 @@ impl Odds<'_> {
     /// Gets cross-venue dislocations by sport and date.
     ///
     /// Scan an entire prematch sport/date slate for ranked positive-edge dislocations across
-    /// prediction exchanges and/or retail sportsbooks versus de-vigged fair-value sportsbook
-    /// consensus. Authenticate with X-TheRundown-Key (recommended) or key=. Requires Ultra+ API
-    /// access; web access separately admits Pro+ and active HedgeMaker pass or add-on sessions.
-    /// Each returned dislocation row costs one data point (minimum 1 for an empty response).
+    /// prediction exchanges (Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini,
+    /// Matchbook) and/or retail sportsbooks versus de-vigged fair-value sportsbook consensus
+    /// across all prematch markets (moneyline, spread, total, halves/quarters, team totals,
+    /// player props, and 3-way). Served from an event-driven in-memory engine
+    /// (meta.source=memory). Authenticate with X-TheRundown-Key (recommended) or key=.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -925,7 +927,11 @@ impl OddsBestLinesRequest {
         self
     }
 
-    /// Minutes from UTC used to interpret the requested date; defaults to 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -1320,7 +1326,11 @@ impl OddsConsensusByDateRequest {
         self
     }
 
-    /// Minutes from UTC used to interpret the requested date; defaults to 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -1497,14 +1507,16 @@ impl OddsDislocationsRequest {
         self
     }
 
-    /// Prematch two-way market ID. Defaults to 1 (moneyline); live markets are rejected with 400.
+    /// Optional prematch market ID. Omit to scan all prematch markets (moneyline, spread, total,
+    /// halves/quarters, team totals, player props, and 3-way); live markets are rejected with
+    /// 400.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Period ID; omitted or malformed uses 0 (full game). Live periods are rejected with 400.
-    /// Default: 0.
+    /// Optional non-live period ID (0 is full game). Omit to scan all non-live periods; live
+    /// periods are rejected with 400.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
@@ -1639,13 +1651,15 @@ impl OddsDislocationsForEventRequest {
         self
     }
 
-    /// Prematch two-way market ID. Defaults to 1 (moneyline); live markets return 400.
+    /// Optional prematch market ID. Omit to scan all prematch markets (moneyline, spread, total,
+    /// halves/quarters, team totals, player props, and 3-way); live markets return 400.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Period ID; omitted or malformed uses 0 (full game). Live periods return 400. Default: 0.
+    /// Optional non-live period ID (0 is full game). Omit to scan all non-live periods; live
+    /// periods return 400.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
@@ -1774,7 +1788,11 @@ pub struct OddsDislocationsByDateRequest {
 }
 
 impl OddsDislocationsByDateRequest {
-    /// Timezone offset in minutes from UTC (-840..840). Defaults to 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -1787,13 +1805,15 @@ impl OddsDislocationsByDateRequest {
         self
     }
 
-    /// Prematch two-way market ID. Defaults to 1 (moneyline); live markets return 400.
+    /// Optional prematch market ID. Omit to scan all prematch markets (moneyline, spread, total,
+    /// halves/quarters, team totals, player props, and 3-way); live markets return 400.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Period ID; omitted or malformed uses 0 (full game). Live periods return 400. Default: 0.
+    /// Optional non-live period ID (0 is full game). Omit to scan all non-live periods; live
+    /// periods return 400.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
@@ -1966,7 +1986,11 @@ impl OddsSteamersRequest {
         self
     }
 
-    /// Minutes from UTC used to interpret the requested date; defaults to 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -2046,7 +2070,11 @@ impl OddsSteamersByDateRequest {
         self
     }
 
-    /// Minutes from UTC used to interpret the requested date; defaults to 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -2145,7 +2173,11 @@ impl OddsOutliersRequest {
         self
     }
 
-    /// Minutes from UTC used to interpret the requested date; defaults to 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -2306,7 +2338,11 @@ impl OddsOutliersByDateRequest {
         self
     }
 
-    /// Minutes from UTC used to interpret the requested date; defaults to 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
