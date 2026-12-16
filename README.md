@@ -224,7 +224,7 @@ Endpoints that page have an `.items()` method that returns a `Paginator<T>` and 
     }
 ```
 
-`.send().await` returns one page and its cursor if you would sooner page by hand.
+Price history (`client.markets().history(event_id).items()`), promotions and the V1 schedule work the same way. `.send().await` returns one page and its cursor if you would sooner page by hand.
 
 ## Polling for changes
 

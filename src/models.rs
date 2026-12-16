@@ -1310,9 +1310,9 @@ pub struct DeltaMeta {
     /// retained state.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_visibility_token: Option<String>,
-    /// Present and true when the enabled-sportsbook set changed or the supplied baseline cannot
-    /// be retained. Replace retained state using a fresh snapshot before resuming incremental
-    /// updates.
+    /// Sent only by the delta endpoints. `true` when the request left out
+    /// `affiliate_visibility_token` (HTTP 200, changes included) or sent one that is out of date
+    /// (HTTP 409, no changes). After a 409, replace retained state from a new snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset_required: Option<bool>,
 }
@@ -1381,7 +1381,8 @@ pub struct MarketDefinition {
     /// or labels. If false, the line value is meaningful and should be displayed when present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_value_is_participant: Option<bool>,
-    /// Whether this is a proposition/prop market.
+    /// Not a player-prop marker. It is `true` for most markets, including the moneyline, the
+    /// spread and the total. Use `class` and `scope` to classify markets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposition: Option<bool>,
     /// Associated period. 0=Full Game, 1=1st Half, 2=2nd Half, 3-6=Quarters/periods, 7=Live Full
@@ -1448,7 +1449,8 @@ pub struct AvailableMarket {
     /// or labels. If false, the line value is meaningful and should be displayed when present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_value_is_participant: Option<bool>,
-    /// Whether this is a proposition/prop market.
+    /// Not a player-prop marker. It is `true` for most markets, including the moneyline, the
+    /// spread and the total. To list player markets, send `participant_type=TYPE_PLAYER`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposition: Option<bool>,
     /// Associated period. 0=Full Game, 1=1st Half, 2=2nd Half, 3-6=Quarters/periods, 7=Live Full
@@ -1493,7 +1495,8 @@ pub struct EventMarket {
     /// or labels. If false, the line value is meaningful and should be displayed when present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_value_is_participant: Option<bool>,
-    /// Whether this is a proposition/prop market.
+    /// Not a player-prop marker. It is `true` for most markets, including the moneyline, the
+    /// spread and the total. To list player markets, send `participant_type=TYPE_PLAYER`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposition: Option<bool>,
     /// Associated period. 0=Full Game, 1=1st Half, 2=2nd Half, 3-6=Quarters/periods, 7=Live Full
@@ -1519,15 +1522,20 @@ pub struct EventMarket {
 #[serde(default)]
 #[non_exhaustive]
 pub struct MarketHistoryMeta {
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// Canonical event identifier. Sent on event history only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
-    /// Market definition identifier returned by the markets directory.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub market_id: Option<i64>,
     /// Number of records reported for this response.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<i64>,
+    /// On event history, `true` when older rows are left to read. Always `false` on `GET
+    /// /api/v2/markets/history`, which has no paging.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_more: Option<bool>,
+    /// Opaque token for the next page of event history. Present only when `has_more` is `true`.
+    /// Pass it back unchanged as `cursor`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
 }
 
 /// One stored update to a sportsbook line price.
@@ -1827,9 +1835,9 @@ pub struct MarketDeltaMeta {
     /// retained state.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_visibility_token: Option<String>,
-    /// Present and true when the enabled-sportsbook set changed or the supplied baseline cannot
-    /// be retained. Replace retained state using a fresh snapshot before resuming incremental
-    /// updates.
+    /// Sent only by the delta endpoints. `true` when the request left out
+    /// `affiliate_visibility_token` (HTTP 200, changes included) or sent one that is out of date
+    /// (HTTP 409, no changes). After a 409, replace retained state from a new snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset_required: Option<bool>,
 }
@@ -2331,10 +2339,11 @@ pub struct ConsensusResponse {
     /// Response source, freshness, result count and diagnostic metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<OddsDiscoveryMeta>,
-    /// Primary consensus row for an event request, or the rows for a sport/date request.
+    /// Primary consensus row for the event. Left out when no market matches.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub consensus: Option<ConsensusMarket>,
-    /// Matching consensus market rows; an event response may have more than one line.
+    /// Matching consensus market rows; an event response may have more than one line. Left out
+    /// when no market matches.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -2350,7 +2359,7 @@ pub struct BulkConsensusResponse {
     /// Response source, freshness, result count and diagnostic metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<OddsDiscoveryMeta>,
-    /// Primary consensus row for an event request, or the rows for a sport/date request.
+    /// One consensus row per matching market. `null` or an empty array when no market matches.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"

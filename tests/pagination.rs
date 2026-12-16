@@ -1,4 +1,4 @@
-//! The paginators of the three paged endpoints, against a local server that answers by cursor.
+//! The paginators, against a local server that answers by cursor.
 
 mod support;
 
@@ -142,6 +142,22 @@ async fn a_page_is_asked_for_when_it_is_needed_and_only_once() {
     let third = futures.next().await.unwrap().unwrap();
     assert_eq!(third.event_id.as_deref(), Some("e3"));
     assert_eq!(server.count(), 2);
+}
+
+#[tokio::test]
+async fn an_events_price_history_is_read_page_by_page() {
+    let first = r#"{"meta":{"next_cursor":"c2"},"history":[{"id":3},{"id":2}]}"#;
+    let last = r#"{"meta":{"has_more":false},"history":[{"id":1}]}"#;
+    let pages = [("", Reply::json(200, first)), ("c2", Reply::json(200, last))];
+    let server = paged("cursor", pages).await;
+    let request = client(&server.url).markets().history("e1").limit(2);
+    let ids: Vec<_> = request
+        .items()
+        .map(|item| item.unwrap().id.unwrap())
+        .collect()
+        .await;
+    assert_eq!(ids, [3, 2, 1]);
+    assert_eq!(queries(&server), ["limit=2", "limit=2&cursor=c2"]);
 }
 
 #[tokio::test]

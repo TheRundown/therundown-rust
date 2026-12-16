@@ -171,7 +171,8 @@ impl SubscriptionParams {
         self
     }
 
-    /// The UTC offset in minutes for `date`. Channels: markets, scores and live.
+    /// Minutes behind UTC for `date`, such as 300 for US Eastern standard time. Channels:
+    /// markets, scores and live.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -942,7 +943,7 @@ mod tests {
             .exclude_alternates_affiliate_ids([19])
             .snapshot(true)
             .date("2026-12-06")
-            .offset(-300)
+            .offset(300)
             .participant_ids([7, 8])
             .participant_type(ParticipantType::Player)
             .hide_no_markets(true)
@@ -963,7 +964,7 @@ mod tests {
             "exclude_alternates_affiliate_ids": [19],
             "snapshot": true,
             "date": "2026-12-06",
-            "offset": "-300",
+            "offset": "300",
             "participant_ids": [7, 8],
             "participant_type": "TYPE_PLAYER",
             "hide_no_markets": true,

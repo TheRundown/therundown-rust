@@ -343,10 +343,11 @@ impl EventsListRequest {
         self
     }
 
-    /// UTC offset in minutes for the date boundary. US zone values change with daylight saving
-    /// time (daylight / standard), so use the value in effect on the date you request. Eastern
-    /// `240` / `300`, Central `300` / `360`, Mountain `360` / `420`, Pacific `420` / `480`.
-    /// Without this, the API day boundary is midnight UTC. Default: 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -524,10 +525,11 @@ impl EventsListByDateRequest {
         self
     }
 
-    /// UTC offset in minutes for the date boundary. US zone values change with daylight saving
-    /// time (daylight / standard), so use the value in effect on the date you request. Eastern
-    /// `240` / `300`, Central `300` / `360`, Mountain `360` / `420`, Pacific `420` / `480`.
-    /// Without this, the API day boundary is midnight UTC. Default: 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -810,10 +812,11 @@ impl EventsOpenersRequest {
         self
     }
 
-    /// UTC offset in minutes for the date boundary. US zone values change with daylight saving
-    /// time (daylight / standard), so use the value in effect on the date you request. Eastern
-    /// `240` / `300`, Central `300` / `360`, Mountain `360` / `420`, Pacific `420` / `480`.
-    /// Without this, the API day boundary is midnight UTC. Default: 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -926,10 +929,11 @@ impl EventsClosingRequest {
         self
     }
 
-    /// UTC offset in minutes for the date boundary. US zone values change with daylight saving
-    /// time (daylight / standard), so use the value in effect on the date you request. Eastern
-    /// `240` / `300`, Central `300` / `360`, Mountain `360` / `420`, Pacific `420` / `480`.
-    /// Without this, the API day boundary is midnight UTC. Default: 0.
+    /// Minutes behind UTC for the date boundary. Positive in the United States, negative for time
+    /// zones ahead of UTC. US zone values change with daylight saving time (daylight / standard),
+    /// so use the value in effect on the date you request. Eastern `240` / `300`, Central `300` /
+    /// `360`, Mountain `360` / `420`, Pacific `420` / `480`. Without this, the API day boundary
+    /// is midnight UTC. Default: 0.
     pub fn offset(mut self, value: i64) -> Self {
         self.offset = Some(value);
         self
@@ -1330,9 +1334,11 @@ impl EventsDeltaRequest {
         self
     }
 
-    /// Echo meta.affiliate_visibility_token from the snapshot and every subsequent delta
-    /// response. A changed enabled-book set returns reset_required; replace retained data from a
-    /// fresh snapshot rather than continuing the old cursor.
+    /// The `meta.affiliate_visibility_token` from the response that gave you your starting
+    /// cursor. Send it on every poll. It identifies the set of sportsbooks that were available at
+    /// that time. Without it, the request still returns changes, but every response sets
+    /// `meta.reset_required` to `true`. If the set has changed since, the API returns HTTP 409
+    /// with no changes.
     pub fn affiliate_visibility_token(mut self, value: impl Into<String>) -> Self {
         self.affiliate_visibility_token = Some(value.into());
         self
