@@ -519,11 +519,11 @@ impl Registration {
         events.iter().map(position).collect()
     }
 
-    /// The subscribe frame for this subscription. After a reconnect a plays subscription
-    /// resumes from the last play of every event, when it knows one for each.
-    fn subscribe_frame(&mut self, after_reconnect: bool) -> String {
+    /// The subscribe frame for this subscription. A plays subscription resumes from the last
+    /// play of every event once it knows one for each, which it can only after a reconnect.
+    fn subscribe_frame(&mut self) -> String {
         let mut params = self.params.wire.clone();
-        if let Some(plays) = self.positions().filter(|_| after_reconnect) {
+        if let Some(plays) = self.positions() {
             for replaced in ["snapshot", "before_sequence", "after_sequence"] {
                 params.remove(replaced);
             }
@@ -620,7 +620,7 @@ impl Mux {
             };
             // When the stream is between connections, the next one sends the subscribe.
             if let Some(generation) = self.shared.open_generation() {
-                if self.shared.send(generation, registration.subscribe_frame(false)) {
+                if self.shared.send(generation, registration.subscribe_frame()) {
                     registration.sent_on = generation;
                 }
             }
@@ -723,7 +723,7 @@ impl Mux {
 
 impl Hooks for Mux {
     /// Subscribes again on a new connection.
-    fn connected(&self, generation: u64, reconnected: bool) -> Vec<String> {
+    fn connected(&self, generation: u64) -> Vec<String> {
         let mut registry = lock(&self.registry);
         let Registry {
             subscriptions, order, ..
@@ -735,7 +735,7 @@ impl Hooks for Mux {
             };
             // A subscribe made while this connection was opening may have been sent on it already.
             if registration.sent_on != generation {
-                frames.push(registration.subscribe_frame(reconnected));
+                frames.push(registration.subscribe_frame());
                 registration.sent_on = generation;
             }
         }
@@ -928,7 +928,7 @@ mod tests {
                 last_sub_sequence: 9,
                 play_cursors: ids(known).map(|id| (id, 7)).collect(),
             };
-            let frame: Value = serde_json::from_str(&registration.subscribe_frame(true)).unwrap();
+            let frame: Value = serde_json::from_str(&registration.subscribe_frame()).unwrap();
             assert_eq!(frame["params"], want, "{channel} {events} {known}");
             // The server numbers the updates of a new subscribe from 1.
             assert_eq!(registration.last_sub_sequence, 0);

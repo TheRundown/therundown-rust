@@ -42,7 +42,6 @@ const HANG_UP_TIMEOUT: Duration = Duration::from_secs(1);
 const ABNORMAL: u16 = 1006;
 /// The WebSocket close code for a close frame that carried no code.
 const NO_STATUS: u16 = 1005;
-const NORMAL: u16 = 1000;
 
 /// Locks a mutex. A panic elsewhere while the lock was held does not make the data unusable:
 /// every update made under these locks is complete before anything can panic.
@@ -54,7 +53,7 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) trait Hooks: Send + Sync {
     /// Runs each time a connection opens, before any of its messages is read. It returns the
     /// frames to send first.
-    fn connected(&self, generation: u64, reconnected: bool) -> Vec<String>;
+    fn connected(&self, generation: u64) -> Vec<String>;
     /// Runs for every message, before it is queued.
     fn frame(&self, head: &FrameHead, message: &StreamMessage);
     /// Runs once, when the stream ends: with the reason, or `None` after a close.
@@ -65,9 +64,8 @@ pub(crate) trait Hooks: Send + Sync {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Status {
     pub(crate) phase: StreamState,
-    /// The number of the current connection. It goes up by one with each connection.
+    /// The number of the current connection, or 0 before the first one opens.
     pub(crate) generation: u64,
-    pub(crate) ever_opened: bool,
 }
 
 /// How a stream ended.
@@ -181,20 +179,18 @@ impl Shared {
         let _ = tokio::time::timeout(limit, finished.wait_for(|done| *done)).await;
     }
 
-    /// Marks a new connection open. `None` when the stream has ended meanwhile.
-    fn set_open(&self) -> Option<(u64, bool)> {
+    /// Marks a new connection open and returns its number. `None` when the stream has ended
+    /// meanwhile.
+    fn set_open(&self) -> Option<u64> {
         let end = lock(&self.end);
         if end.closed {
             return None;
         }
-        let mut opened = (0, false);
         self.status.send_modify(|status| {
-            opened = (status.generation + 1, status.ever_opened);
             status.generation += 1;
-            status.ever_opened = true;
             status.phase = StreamState::Open;
         });
-        Some(opened)
+        Some(self.status().generation)
     }
 
     fn set_reconnecting(&self) {
@@ -260,7 +256,6 @@ pub(crate) fn prepare(
     let status = Status {
         phase: StreamState::Connecting,
         generation: 0,
-        ever_opened: false,
     };
     let shared = Arc::new(Shared {
         options,
@@ -307,15 +302,9 @@ impl Prepared {
 /// it never opened.
 pub(crate) async fn wait_open(shared: &Shared) -> Result<()> {
     let mut status = shared.status.subscribe();
-    let opened = match status
-        .wait_for(|status| status.ever_opened || status.phase == StreamState::Closed)
-        .await
-    {
-        // The stream may have opened and failed at once. Then the error waits in `next`.
-        Ok(status) => status.ever_opened,
-        Err(_) => false,
-    };
-    if opened {
+    let settled = status.wait_for(|status| status.generation > 0 || status.phase == StreamState::Closed);
+    // The stream may have opened and failed at once. Then the error waits in `next`.
+    if settled.await.is_ok_and(|status| status.generation > 0) {
         return Ok(());
     }
     Err(shared.take_end_error().unwrap_or(Error::StreamClosed))
@@ -414,7 +403,7 @@ type Connection = WebSocketStream<Box<dyn Socket>>;
 pub(crate) struct CloseEvent {
     pub(crate) code: u16,
     pub(crate) reason: String,
-    pub(crate) was_open: bool,
+    /// When the connection opened, if it did.
     pub(crate) opened_at: Option<Instant>,
     /// Set when the API answered the connection attempt with an error status.
     pub(crate) refusal: Option<Box<ApiError>>,
@@ -425,13 +414,6 @@ pub(crate) struct CloseEvent {
 }
 
 impl CloseEvent {
-    fn normal() -> CloseEvent {
-        CloseEvent {
-            code: NORMAL,
-            ..CloseEvent::default()
-        }
-    }
-
     fn abnormal(cause: impl Into<String>) -> CloseEvent {
         CloseEvent {
             code: ABNORMAL,
@@ -465,7 +447,7 @@ impl Runner {
             }
             self.shared.set_reconnecting();
             let (code, reason) = (event.code, event.reason.clone());
-            let ever_opened = self.shared.status().ever_opened;
+            let ever_opened = self.shared.status().generation > 0;
             let options = &self.shared.options;
             let next = after_close(
                 options,
@@ -493,13 +475,14 @@ impl Runner {
         }
     }
 
-    /// Makes one connection and reads it until it ends.
+    /// Makes one connection and reads it until it ends. When the stream has ended too, the
+    /// event says nothing.
     async fn session(&mut self) -> CloseEvent {
         let dialed = {
             let mut closing = self.closing.clone();
             tokio::select! {
                 biased;
-                _ = closing_signal(&mut closing) => return CloseEvent::normal(),
+                _ = closing_signal(&mut closing) => return CloseEvent::default(),
                 dialed = self.dial() => dialed,
             }
         };
@@ -507,23 +490,22 @@ impl Runner {
             Ok(connection) => connection,
             Err(event) => return event,
         };
-        let Some((generation, reconnected)) = self.shared.set_open() else {
+        let Some(generation) = self.shared.set_open() else {
             close_politely(&mut connection).await;
-            return CloseEvent::normal();
+            return CloseEvent::default();
         };
         let opened_at = Instant::now();
         if let Some(hooks) = &self.hooks {
-            for frame in hooks.connected(generation, reconnected) {
+            for frame in hooks.connected(generation) {
                 if !write(&mut connection, frame).await {
                     break;
                 }
             }
         }
         if let Some(on_open) = &self.shared.options.on_open {
-            on_open(reconnected);
+            on_open(generation > 1);
         }
         let mut event = self.read(&mut connection, generation).await;
-        event.was_open = true;
         event.opened_at = Some(opened_at);
         event
     }
@@ -619,12 +601,12 @@ impl Runner {
                 biased;
                 _ = closing_signal(&mut closing) => {
                     close_politely(connection).await;
-                    return CloseEvent::normal();
+                    return CloseEvent::default();
                 }
                 command = self.commands.recv() => {
                     // The sender lives in the shared state, which this task holds, so there is
                     // always a command or a wait.
-                    let Some(command) = command else { return CloseEvent::normal() };
+                    let Some(command) = command else { return CloseEvent::default() };
                     // A frame meant for an earlier connection is dropped.
                     if command.generation == generation && !write(connection, command.text).await {
                         return CloseEvent::abnormal("a request could not be written to the connection");
@@ -642,7 +624,7 @@ impl Runner {
                     match message {
                         Message::Text(text) => {
                             if !self.deliver(text) {
-                                return CloseEvent::normal();
+                                return CloseEvent::default();
                             }
                         }
                         Message::Close(frame) => {
@@ -759,10 +741,9 @@ pub(crate) fn after_close(
     random: f64,
 ) -> std::result::Result<Duration, Error> {
     // A connection that stayed open was healthy: its loss starts a new count.
-    let healthy = event.was_open
-        && event
-            .opened_at
-            .is_some_and(|at| now.saturating_duration_since(at) >= options.stable_after);
+    let healthy = event
+        .opened_at
+        .is_some_and(|at| now.saturating_duration_since(at) >= options.stable_after);
     if healthy {
         *counters = Counters::default();
     }
@@ -812,9 +793,7 @@ pub(crate) fn after_close(
 
     Ok(delay.unwrap_or_else(|| {
         // The server asked for this reconnect, so there is nothing to back off from.
-        let immediate =
-            event.reason.ends_with(":reconnect_normally") || event.reason.starts_with("server_draining");
-        if immediate && event.was_open {
+        if event.reason.ends_with(":reconnect_normally") || event.reason.starts_with("server_draining") {
             Duration::from_secs_f64(random * 0.25)
         } else {
             backoff(counters.closes, options.initial_delay, options.max_delay, random)
@@ -879,7 +858,6 @@ mod tests {
         CloseEvent {
             code,
             reason: reason.to_string(),
-            was_open: true,
             opened_at: Some(Instant::now()),
             ..CloseEvent::default()
         }
