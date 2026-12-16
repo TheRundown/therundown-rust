@@ -694,48 +694,56 @@ def literal(p: Param, value: Any) -> str:
 
 
 def emit_contract_test(api: Api) -> str:
-    out = [HEADER, "//! One sample call for every operation, with the exact request it must produce. The checks\n//! are in `tests/support/contract.rs`.\n\n"]
-    out.append("mod support;\n\nuse support::contract::{check, erase, fixture, Case};\n")
     uses: set = set()
-    cases: List[str] = []
+    rows: List[str] = []
     for op in api.operations:
-        row = testdata.sample_call(op)
-        args: List[str] = []
-        for arg, p in zip(row["pathArgs"], op.path_params):
-            args.append(str(int(arg["value"])) if path_is_int(p) else rust_string(arg["value"]))
-        by_name = {a["name"]: a for a in row["queryArgs"]}
-        for p in required_params(op):
-            args.append(literal(p, by_name[p.name]["value"]))
-        pre = ""
+        sample = testdata.sample_call(op)
+        args = [
+            str(int(arg["value"])) if path_is_int(p) else rust_string(arg["value"])
+            for arg, p in zip(sample["pathArgs"], op.path_params)
+        ]
+        values = {a["name"]: a["value"] for a in sample["queryArgs"]}
+        args += [literal(p, values[p.name]) for p in required_params(op)]
+        request = f"{op.http_method} {sample['expectedPath']}"
+        if sample["expectedQuery"]:
+            request += "?" + "&".join(f"{name}={value}" for name, value in sample["expectedQuery"])
         if op.body is not None:
-            uses.add(elem_type(op.body))
-            pre = f"            let body: {elem_type(op.body)} = serde_json::from_str({rust_string(json.dumps(row['body']))}).unwrap();\n"
-            args.append("body")
-        chain = "".join(f".{snake(r)}()" for r in op.resource) + f".{snake(op.method)}({', '.join(args)})"
-        for p in optional_params(op):
-            if p.enum:
-                uses.add(p.enum.name)
-            chain += f"\n                .{ident(p.name)}({literal(p, by_name[p.name]['value'])})"
-        query = ", ".join(f"({rust_string(n)}, {rust_string(v)})" for n, v in row["expectedQuery"])
-        empty = {"ref": "{}", "array": "[]", "map": "{}"}[op.response.kind]
-        answer = f"fixture({rust_string(op.id)})" if op.example is not None else f"{rust_string(empty)}.into()"
-        body = f"Some({rust_string(json.dumps(row['body'], sort_keys=True))})" if op.body is not None else "None"
-        cases.append(
-            f"#[tokio::test]\nasync fn {snake(op.id)}() {{\n"
-            f"    let case = Case {{\n        method: {rust_string(op.http_method)},\n        path: {rust_string(row['expectedPath'])},\n"
-            f"        query: &[{query}],\n        body: {body},\n        answer: {answer},\n    }};\n"
-            f"    check(case, |client| async move {{\n{pre}"
-            f"            client{chain}\n                .send()\n                .await\n                .map(erase)\n    }})\n    .await;\n}}\n\n"
-        )
-    enums = sorted(n for n in uses if n in ENUM_NAMES)
-    models = sorted(n for n in uses if n in MODEL_NAMES)
-    if enums:
-        out.append("use therundown::{" + ", ".join(enums) + "};\n")
-    if models:
-        out.append("use therundown::models::{" + ", ".join(models) + "};\n")
-    out.append("\n")
-    out.extend(cases)
-    return "".join(out).rstrip() + "\n"
+            body = json.dumps(sample["body"], sort_keys=True, separators=(",", ":"))
+            args.append(f'body(r#"{body}"#)')
+            request += " " + body
+        calls = [f"{snake(r)}()" for r in op.resource] + [f"{snake(op.method)}({', '.join(args)})"]
+        calls += [f"{ident(p.name)}({literal(p, values[p.name])})" for p in optional_params(op)]
+        uses.update(p.enum.name for p in op.query_params if p.enum)
+        rows.append(f'    {op.id}: r#"{request}"#,\n')
+        line = "        |client| client"
+        for call in calls + ["send()"]:
+            if len(line) + len(call) > 98:
+                rows.append(line + "\n")
+                line = "            "
+            line += "." + call
+        rows.append(line + ";\n")
+    return f"""{HEADER}//! One sample call for every operation, with the request it must send. The checks are in
+//! `tests/support/contract.rs`.
+
+mod support;
+
+use support::contract::{{body, check}};
+use therundown::{{{", ".join(sorted(uses))}}};
+
+/// Makes a test for each operation, named after it: the request, and the call that must send it.
+macro_rules! operations {{
+    ($($id:ident: $request:literal, $call:expr;)*) => {{$(
+        #[tokio::test]
+        #[allow(non_snake_case)]
+        async fn $id() {{
+            check(stringify!($id), $request, $call).await;
+        }}
+    )*}};
+}}
+
+operations! {{
+{"".join(rows)}}}
+"""
 
 
 # --------------------------------------------------------------------------
