@@ -489,7 +489,10 @@ impl Runner {
                 }
                 Some(text) = frames.recv() => {
                     // When a write fails, the connection has ended, and reading tells why.
-                    let _ = tokio::time::timeout(WRITE_TIMEOUT, connection.send(Message::text(text))).await;
+                    let write = connection.send(Message::text(text));
+                    if tokio::time::timeout(WRITE_TIMEOUT, write).await.is_err() {
+                        return CloseEvent::abnormal("a request could not be written to the connection");
+                    }
                 }
                 frame = connection.next() => {
                     let message = match frame {
