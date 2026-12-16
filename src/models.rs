@@ -463,8 +463,8 @@ pub struct MarketLinePriceResponse {
     pub deep_link: Option<String>,
     /// USD size or max stake, depending on the affiliate. A missing field means no reading is
     /// stored. Polymarket and Polymarket US can return a stored zero. Read `closed_at` for the
-    /// price's closed status. See \[liquidity and max stake by
-    /// book\](<https://docs.therundown.io/reference/data-model#liquidity-and-max-stake-by-book>).
+    /// price's closed status. See [liquidity and max stake by
+    /// book](https://docs.therundown.io/reference/data-model#liquidity-and-max-stake-by-book).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub liquidity_usd: Option<f64>,
     /// Timestamp of the most recent update to this record, in UTC.
@@ -1544,8 +1544,8 @@ pub struct MarketHistoryMeta {
 #[non_exhaustive]
 pub struct MarketLinePriceHistory {
     /// USD size or max stake stored with this history row. The field is omitted when no reading
-    /// was recorded. A recorded zero remains a number. See \[liquidity and max stake by
-    /// book\](<https://docs.therundown.io/reference/data-model#liquidity-and-max-stake-by-book>).
+    /// was recorded. A recorded zero remains a number. See [liquidity and max stake by
+    /// book](https://docs.therundown.io/reference/data-model#liquidity-and-max-stake-by-book).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub liquidity_usd: Option<f64>,
     /// Identifier of this market line price history record.
@@ -2915,9 +2915,9 @@ pub struct FuturesProgressPhase {
 /// The competition's live non-odds state (a leaderboard or a standings table), refreshed on its
 /// own cycle, independent of the odds board. `entries[].participant_id` is the same participant
 /// ID space `markets[].participants[].id` uses, so a progress row joins directly to a price. See
-/// \[Competition Stats
-/// (Progress)\](<https://docs.therundown.io/guides/futures#competition-stats-progress>) for the
-/// full field list per `kind`.
+/// [Competition Stats
+/// (Progress)](https://docs.therundown.io/guides/futures#competition-stats-progress) for the full
+/// field list per `kind`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
