@@ -61,7 +61,7 @@ use tokio::sync::mpsc;
 use crate::client::Client;
 use crate::error::Result;
 use crate::query::{csv, Query};
-use connection::Shared;
+use connection::{Hooks, Shared};
 
 pub use messages::{
     EventsSnapshotFrame, FuturesSnapshotFrame, GameStatsDelta, GameStatsMessage, HeartbeatMessage,
@@ -353,6 +353,7 @@ impl MarketsStreamRequest {
             self.query,
             false,
             self.options,
+            None,
         )
         .await
     }
@@ -405,7 +406,7 @@ impl V1StreamRequest {
     /// Opens the stream. It returns once the stream is connected. See
     /// [`MarketsStreamRequest::connect`] for the errors.
     pub async fn connect(self) -> Result<Stream> {
-        Stream::open(&self.client, "/api/v1/ws", self.query, true, self.options).await
+        Stream::open(&self.client, "/api/v1/ws", self.query, true, self.options, None).await
     }
 }
 
@@ -423,30 +424,22 @@ pub struct Stream {
 }
 
 impl Stream {
-    pub(crate) fn from_parts(shared: Arc<Shared>, receiver: mpsc::Receiver<StreamMessage>) -> Stream {
-        Stream {
-            shared,
-            receiver: tokio::sync::Mutex::new(receiver),
-        }
-    }
-
     async fn open(
         client: &Client,
         path: &'static str,
         query: Query,
         v1: bool,
         options: StreamOptions,
+        hooks: Option<Arc<dyn Hooks>>,
     ) -> Result<Stream> {
-        let prepared = connection::prepare(client, path, query, v1, options)?;
-        let shared = prepared.shared.clone();
+        let (shared, receiver) = connection::start(client, path, query, v1, options, hooks)?;
         // The handle exists before the wait: if the caller gives up, dropping it ends the stream.
-        let stream = Stream::from_parts(shared, prepared.spawn(None));
+        let stream = Stream {
+            shared,
+            receiver: tokio::sync::Mutex::new(receiver),
+        };
         connection::wait_open(&stream.shared).await?;
         Ok(stream)
-    }
-
-    pub(crate) fn shared(&self) -> &Arc<Shared> {
-        &self.shared
     }
 
     /// The next message. It waits until one arrives or the stream ends.
@@ -485,7 +478,7 @@ impl Stream {
     /// returns `None`, and messages not yet read are dropped. It returns when the close
     /// handshake is done, which takes at most a few seconds. Closing twice is fine.
     pub async fn close(&self) {
-        self.shared.close();
+        self.shared.end(None);
         self.shared
             .wait_finished(connection::CLOSE_TIMEOUT + Duration::from_secs(1))
             .await;
@@ -514,7 +507,7 @@ impl futures_util::Stream for Stream {
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        self.shared.close();
+        self.shared.end(None);
     }
 }
 

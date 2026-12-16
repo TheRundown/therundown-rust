@@ -8,13 +8,13 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::client::Client;
 use crate::enums::ParticipantType;
 use crate::error::{Error, Result, StreamActionError};
 use crate::query::{csv, Query};
-use crate::stream::connection::{self, lock, Hooks, Shared};
+use crate::stream::connection::{lock, Hooks, Outbox};
 use crate::stream::messages::{FrameHead, StreamMessage};
 use crate::stream::{GapCallback, Stream, StreamGap, StreamOptions, StreamState};
 use crate::transport::human;
@@ -315,20 +315,19 @@ impl MultiplexedStreamRequest {
     /// [`MarketsStreamRequest::connect`](crate::stream::MarketsStreamRequest::connect) for the
     /// errors.
     pub async fn connect(self) -> Result<MultiplexedStream> {
-        let prepared =
-            connection::prepare(&self.client, "/api/v2/ws", Query::default(), false, self.options)?;
-        let shared = prepared.shared.clone();
         let mux = Arc::new(Mux {
-            subscribe_timeout: shared.options.subscribe_timeout,
-            on_gap: shared.options.on_gap.clone(),
-            shared: shared.clone(),
+            subscribe_timeout: self.options.subscribe_timeout,
+            on_gap: self.options.on_gap.clone(),
             registry: Mutex::new(Registry {
+                subscriptions: Vec::new(),
                 next_id: 1,
-                ..Registry::default()
+                last_delta_id: None,
+                outbox: Some(mpsc::unbounded_channel().0),
             }),
         });
-        let stream = Stream::from_parts(shared, prepared.spawn(Some(mux.clone())));
-        connection::wait_open(stream.shared()).await?;
+        let hooks = Some(mux.clone() as Arc<dyn Hooks>);
+        let query = Query::default();
+        let stream = Stream::open(&self.client, "/api/v2/ws", query, false, self.options, hooks).await?;
         Ok(MultiplexedStream { stream, mux })
     }
 }
@@ -373,7 +372,12 @@ impl MultiplexedStream {
 
     /// The ids of the current subscriptions, in the order they were made.
     pub fn subscription_ids(&self) -> Vec<String> {
-        lock(&self.mux.registry).order.clone()
+        let registry = lock(&self.mux.registry);
+        registry
+            .subscriptions
+            .iter()
+            .map(|known| known.id.clone())
+            .collect()
     }
 
     /// Subscribes to a channel under an id the stream makes up, such as `markets-1`. It returns
@@ -445,7 +449,7 @@ impl MultiplexedStream {
     /// Asks for a usage message now. The server allows one request every 5 seconds. It fails
     /// with [`Error::StreamAction`] when the stream is not connected.
     pub fn request_usage(&self) -> Result<()> {
-        self.mux.request("usage", None, None)
+        lock(&self.mux.registry).request("usage", None, None)
     }
 }
 
@@ -482,8 +486,6 @@ struct Registration {
     params: SubscriptionParams,
     /// Receives the result of the first subscribe. It is `None` once that result is in.
     answer: Option<oneshot::Sender<Result<()>>>,
-    /// The number of the connection the subscribe was last sent on.
-    sent_on: u64,
     /// The last `sub_sequence` seen, for gap detection.
     last_sub_sequence: i64,
     /// The last play sequence seen per event, for replay after a reconnect.
@@ -535,32 +537,55 @@ impl Registration {
     }
 }
 
-#[derive(Default)]
 struct Registry {
-    subscriptions: HashMap<String, Registration>,
-    /// The ids in the order they were subscribed, so a reconnect repeats it.
-    order: Vec<String>,
+    /// In the order they were made, so a reconnect repeats it.
+    subscriptions: Vec<Registration>,
     next_id: u64,
     last_delta_id: Option<String>,
-    ended: bool,
+    /// Takes what is sent on the current connection. Between connections it leads nowhere, and
+    /// it is `None` once the stream has ended.
+    outbox: Option<Outbox>,
 }
 
 impl Registry {
+    fn get(&mut self, id: &str) -> Option<&mut Registration> {
+        self.subscriptions.iter_mut().find(|known| known.id == id)
+    }
+
     fn remove(&mut self, id: &str) -> Option<Registration> {
-        self.order.retain(|known| known != id);
-        self.subscriptions.remove(id)
+        let position = self.subscriptions.iter().position(|known| known.id == id)?;
+        Some(self.subscriptions.remove(position))
+    }
+
+    /// Sends a request on the open connection.
+    fn request(&self, action: &str, id: Option<&str>, params: Option<&SubscriptionParams>) -> Result<()> {
+        let mut request = json!({ "action": action });
+        if let Some(id) = id {
+            request["id"] = json!(id);
+        }
+        if let Some(params) = params {
+            request["params"] = json!(params.wire);
+        }
+        let sent = self
+            .outbox
+            .as_ref()
+            .map(|outbox| outbox.send(request.to_string()));
+        match sent {
+            Some(Ok(())) => Ok(()),
+            _ => Err(action_error(action, id, None, "the stream is not connected")),
+        }
     }
 }
 
 /// The subscriptions of one multiplexed stream.
 struct Mux {
-    shared: Arc<Shared>,
     subscribe_timeout: Duration,
     on_gap: Option<GapCallback>,
     registry: Mutex<Registry>,
 }
 
-/// Takes a subscription back when the `subscribe` that made it is dropped before its answer.
+/// Takes a subscription back when the `subscribe` that made it ends without an answer: none came
+/// in time, or the caller dropped the future.
 struct Abandon<'a> {
     mux: &'a Mux,
     id: &'a str,
@@ -582,29 +607,24 @@ impl Mux {
         channel: Channel,
         params: SubscriptionParams,
     ) -> Result<Subscription> {
-        let (answer, mut result) = oneshot::channel();
+        let (answer, result) = oneshot::channel();
         let id = {
             let mut registry = lock(&self.registry);
-            if registry.ended {
-                return Err(Error::StreamClosed);
-            }
             let id = match id {
-                Some(id) => {
-                    if registry.subscriptions.contains_key(&id) {
-                        let message = format!("a subscription with id {id:?} already exists");
-                        return Err(action_error(
-                            "subscribe",
-                            Some(&id),
-                            Some("duplicate_id"),
-                            message,
-                        ));
-                    }
-                    id
+                Some(id) if registry.get(&id).is_some() => {
+                    let message = format!("a subscription with id {id:?} already exists");
+                    return Err(action_error(
+                        "subscribe",
+                        Some(&id),
+                        Some("duplicate_id"),
+                        message,
+                    ));
                 }
+                Some(id) => id,
                 None => loop {
                     let id = format!("{}-{}", channel.as_str(), registry.next_id);
                     registry.next_id += 1;
-                    if !registry.subscriptions.contains_key(&id) {
+                    if registry.get(&id).is_none() {
                         break id;
                     }
                 },
@@ -614,132 +634,71 @@ impl Mux {
                 channel,
                 params,
                 answer: Some(answer),
-                sent_on: 0,
                 last_sub_sequence: 0,
                 play_cursors: HashMap::new(),
             };
-            // When the stream is between connections, the next one sends the subscribe.
-            if let Some(generation) = self.shared.open_generation() {
-                if self.shared.send(generation, registration.subscribe_frame()) {
-                    registration.sent_on = generation;
-                }
-            }
-            registry.subscriptions.insert(id.clone(), registration);
-            registry.order.push(id.clone());
+            let outbox = registry.outbox.as_ref().ok_or(Error::StreamClosed)?;
+            // Between connections this fails, and the next one sends the subscribe.
+            let _ = outbox.send(registration.subscribe_frame());
+            registry.subscriptions.push(registration);
             id
         };
 
-        let waited = {
-            // If the caller drops this future while it waits, the guard takes the subscription back.
+        let answer = {
             let mut guard = Abandon {
                 mux: self,
                 id: &id,
                 armed: true,
             };
-            let waited = tokio::time::timeout(self.subscribe_timeout, &mut result).await;
-            guard.armed = false;
-            waited
+            let answer = tokio::time::timeout(self.subscribe_timeout, result).await;
+            guard.armed = answer.is_err();
+            answer
         };
-        // `None` means the stream ended while the subscribe was waiting.
-        let outcome = match waited {
-            Ok(outcome) => outcome.ok(),
-            Err(_) => {
-                // No answer in time. An answer that arrived at the last moment still counts.
-                self.abandon(&id);
-                match result.try_recv() {
-                    Ok(answer) => Some(answer),
-                    Err(_) => {
-                        let waited = human(self.subscribe_timeout);
-                        let message = format!("the server did not answer the subscribe within {waited}");
-                        return Err(action_error("subscribe", Some(&id), None, message));
-                    }
-                }
-            }
+        let Ok(answer) = answer else {
+            let waited = human(self.subscribe_timeout);
+            let message = format!("the server did not answer the subscribe within {waited}");
+            return Err(action_error("subscribe", Some(&id), None, message));
         };
-        match outcome {
-            Some(Ok(())) => Ok(Subscription {
-                id,
-                channel,
-                mux: self.clone(),
-            }),
-            Some(Err(err)) => Err(err),
-            None => Err(Error::StreamClosed),
-        }
-    }
-
-    /// Takes back a subscription whose `subscribe` gave up while the answer was still open. A
-    /// subscription that has its answer is left alone.
-    fn abandon(&self, id: &str) {
-        let mut registry = lock(&self.registry);
-        if registry
-            .subscriptions
-            .get(id)
-            .is_some_and(|registration| registration.answer.is_some())
-        {
-            registry.remove(id);
-            // The server may have taken the subscribe without answering, so take it back.
-            let _ = self.request("unsubscribe", Some(id), None);
-        }
+        answer.unwrap_or(Err(Error::StreamClosed))?;
+        Ok(Subscription {
+            id,
+            channel,
+            mux: self.clone(),
+        })
     }
 
     fn unsubscribe(&self, id: &str) {
         let mut registry = lock(&self.registry);
-        let Some(mut registration) = registry.remove(id) else {
-            return;
-        };
-        registration.answer(Err(action_error(
-            "subscribe",
-            Some(id),
-            None,
-            "the subscription was cancelled",
-        )));
-        let _ = self.request("unsubscribe", Some(id), None);
+        if let Some(mut registration) = registry.remove(id) {
+            let cancelled = "the subscription was cancelled";
+            registration.answer(Err(action_error("subscribe", Some(id), None, cancelled)));
+            let _ = registry.request("unsubscribe", Some(id), None);
+        }
     }
 
     /// Asks for something about a subscription the stream has.
     fn action(&self, action: &str, id: &str, params: Option<&SubscriptionParams>) -> Result<()> {
-        if !lock(&self.registry).subscriptions.contains_key(id) {
+        let mut registry = lock(&self.registry);
+        if registry.get(id).is_none() {
             let message = format!("there is no subscription with id {id:?}");
             return Err(action_error(action, Some(id), Some("not_found"), message));
         }
-        self.request(action, Some(id), params)
-    }
-
-    /// Sends a request on the open connection.
-    fn request(&self, action: &str, id: Option<&str>, params: Option<&SubscriptionParams>) -> Result<()> {
-        let mut request = json!({ "action": action });
-        if let Some(id) = id {
-            request["id"] = json!(id);
-        }
-        if let Some(params) = params {
-            request["params"] = json!(params.wire);
-        }
-        if self.shared.send_now(request.to_string()) {
-            return Ok(());
-        }
-        Err(action_error(action, id, None, "the stream is not connected"))
+        registry.request(action, Some(id), params)
     }
 }
 
 impl Hooks for Mux {
-    /// Subscribes again on a new connection.
-    fn connected(&self, generation: u64) -> Vec<String> {
+    /// Subscribes again on a new connection. A `subscribe` made at this moment waits for the
+    /// lock: either it is one of these, or it finds the new outbox and sends its own frame.
+    fn connected(&self, outbox: Outbox) {
         let mut registry = lock(&self.registry);
-        let Registry {
-            subscriptions, order, ..
-        } = &mut *registry;
-        let mut frames = Vec::new();
-        for id in order.iter() {
-            let Some(registration) = subscriptions.get_mut(id) else {
-                continue;
-            };
-            // A subscribe made while this connection was opening may have been sent on it already.
-            if registration.sent_on != generation {
-                frames.push(registration.subscribe_frame());
-                registration.sent_on = generation;
+        // The stream may have ended while the connection was made.
+        if registry.outbox.is_some() {
+            for registration in &mut registry.subscriptions {
+                let _ = outbox.send(registration.subscribe_frame());
             }
+            registry.outbox = Some(outbox);
         }
-        frames
     }
 
     /// Follows the subscriptions through the frames the server sends.
@@ -753,7 +712,7 @@ impl Hooks for Mux {
             let id = head.id();
             match head.kind.as_str() {
                 "delta" => {
-                    if let Some(registration) = registry.subscriptions.get_mut(id) {
+                    if let Some(registration) = registry.get(id) {
                         if let Some(received) = head.sub_sequence {
                             let expected = registration.last_sub_sequence + 1;
                             if registration.last_sub_sequence > 0 && received != expected {
@@ -772,7 +731,7 @@ impl Hooks for Mux {
                     }
                 }
                 "subscribed" => {
-                    if let Some(registration) = registry.subscriptions.get_mut(id) {
+                    if let Some(registration) = registry.get(id) {
                         registration.last_sub_sequence = 0;
                         registration.answer(Ok(()));
                     }
@@ -781,7 +740,7 @@ impl Hooks for Mux {
                     // An error ends a subscription only while it waits for its answer. The server
                     // can also remove one later, for example after a failed first snapshot.
                     let removed = head.kind == "unsubscribed";
-                    let waiting = registry.subscriptions.get(id).is_some_and(|r| r.answer.is_some());
+                    let waiting = registry.get(id).is_some_and(|known| known.answer.is_some());
                     if let Some(mut registration) =
                         (removed || waiting).then(|| registry.remove(id)).flatten()
                     {
@@ -796,9 +755,7 @@ impl Hooks for Mux {
                     }
                 }
                 "resume_complete" => {
-                    if let (Some(registration), Some(cursors)) =
-                        (registry.subscriptions.get_mut(id), &head.cursors)
-                    {
+                    if let (Some(registration), Some(cursors)) = (registry.get(id), &head.cursors) {
                         for (event, sequence) in cursors {
                             registration.advance(event, *sequence);
                         }
@@ -815,7 +772,7 @@ impl Hooks for Mux {
     /// Fails the subscribes still waiting when the stream ends.
     fn ended(&self, reason: Option<&str>) {
         let mut registry = lock(&self.registry);
-        registry.ended = true;
+        registry.outbox = None;
         let message = match reason {
             Some(reason) => format!(
                 "the stream ended: {}",
@@ -823,10 +780,10 @@ impl Hooks for Mux {
             ),
             None => "the stream was closed".to_string(),
         };
-        for (id, mut registration) in registry.subscriptions.drain() {
-            registration.answer(Err(action_error("subscribe", Some(&id), None, message.clone())));
+        for mut registration in registry.subscriptions.drain(..) {
+            let err = action_error("subscribe", Some(&registration.id), None, message.clone());
+            registration.answer(Err(err));
         }
-        registry.order.clear();
     }
 }
 
@@ -924,7 +881,6 @@ mod tests {
                 channel,
                 params,
                 answer: None,
-                sent_on: 0,
                 last_sub_sequence: 9,
                 play_cursors: ids(known).map(|id| (id, 7)).collect(),
             };

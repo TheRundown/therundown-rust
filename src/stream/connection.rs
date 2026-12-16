@@ -49,11 +49,14 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Takes the frames to send on one connection. It fails once that connection has ended.
+pub(crate) type Outbox = mpsc::UnboundedSender<String>;
+
 /// What the multiplexed stream needs to know about the connection.
 pub(crate) trait Hooks: Send + Sync {
-    /// Runs each time a connection opens, before any of its messages is read. It returns the
-    /// frames to send first.
-    fn connected(&self, generation: u64) -> Vec<String>;
+    /// Runs each time a connection opens, before any of its messages is read. What is in the
+    /// outbox by then is sent first.
+    fn connected(&self, outbox: Outbox);
     /// Runs for every message, before it is queued.
     fn frame(&self, head: &FrameHead, message: &StreamMessage);
     /// Runs once, when the stream ends: with the reason, or `None` after a close.
@@ -64,65 +67,31 @@ pub(crate) trait Hooks: Send + Sync {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Status {
     pub(crate) phase: StreamState,
-    /// The number of the current connection, or 0 before the first one opens.
-    pub(crate) generation: u64,
+    pub(crate) ever_opened: bool,
 }
 
 /// How a stream ended.
 #[derive(Default)]
 struct End {
-    closed: bool,
     by_user: bool,
     /// Why the stream ended. `next` hands it out once.
     error: Option<Error>,
 }
 
-/// A frame to send, and the connection it was meant for.
-struct Command {
-    generation: u64,
-    text: String,
-}
-
 /// The state a stream's handle and its background task share.
 pub(crate) struct Shared {
-    pub(crate) options: StreamOptions,
+    options: StreamOptions,
     key: String,
     status: watch::Sender<Status>,
     end: Mutex<End>,
-    /// True once the stream is closing. It wakes the task wherever it waits.
-    closing: watch::Sender<bool>,
     /// True once the task has returned.
     finished: watch::Sender<bool>,
-    commands: mpsc::UnboundedSender<Command>,
-    hooks: Mutex<Option<Arc<dyn Hooks>>>,
+    hooks: Option<Arc<dyn Hooks>>,
 }
 
 impl Shared {
     pub(crate) fn status(&self) -> Status {
         *self.status.borrow()
-    }
-
-    /// The number of the open connection, or `None` when the stream is not connected.
-    pub(crate) fn open_generation(&self) -> Option<u64> {
-        let status = self.status();
-        (status.phase == StreamState::Open).then_some(status.generation)
-    }
-
-    /// Queues a frame for one connection. The task drops it if that connection has gone.
-    pub(crate) fn send(&self, generation: u64, text: String) -> bool {
-        self.commands.send(Command { generation, text }).is_ok()
-    }
-
-    /// Queues a frame for the open connection. False when the stream is not connected.
-    pub(crate) fn send_now(&self, text: String) -> bool {
-        match self.open_generation() {
-            Some(generation) => self.send(generation, text),
-            None => false,
-        }
-    }
-
-    pub(crate) fn is_closed(&self) -> bool {
-        lock(&self.end).closed
     }
 
     pub(crate) fn closed_by_user(&self) -> bool {
@@ -134,43 +103,43 @@ impl Shared {
         lock(&self.end).error.take()
     }
 
-    /// Ends the stream. It reports whether this call was the one that ended it.
-    fn shutdown(&self, error: Option<Error>, by_user: bool) -> bool {
+    /// Moves the stream to a phase, unless it has ended. It reports whether it did.
+    fn enter(&self, phase: StreamState) -> bool {
+        self.status.send_if_modified(|status| {
+            let alive = status.phase != StreamState::Closed;
+            if alive {
+                status.phase = phase;
+                status.ever_opened |= phase == StreamState::Open;
+            }
+            alive
+        })
+    }
+
+    /// Ends the stream: with an error, and then messages already received can still be read
+    /// first, or without one because its owner asked, and then they are dropped.
+    pub(crate) fn end(&self, error: Option<Error>) {
+        let reason = error.as_ref().map(Error::to_string);
         let mut end = lock(&self.end);
-        if end.closed {
-            return false;
+        if !self.enter(StreamState::Closed) {
+            return;
         }
-        end.closed = true;
-        end.by_user = by_user;
-        end.error = error;
-        self.status
-            .send_modify(|status| status.phase = StreamState::Closed);
+        *end = End {
+            by_user: error.is_none(),
+            error,
+        };
         drop(end);
-        self.closing.send_replace(true);
-        true
-    }
-
-    fn ended(&self, reason: Option<&str>) {
-        // Taking the hooks out also breaks the reference cycle with the multiplexed stream.
-        let hooks = lock(&self.hooks).take();
-        if let Some(hooks) = hooks {
-            hooks.ended(reason);
+        if let Some(hooks) = &self.hooks {
+            hooks.ended(reason.as_deref());
         }
     }
 
-    /// Ends the stream with an error. Messages already received can still be read first.
-    pub(crate) fn fail(&self, error: Error) {
-        let reason = error.to_string();
-        if self.shutdown(Some(error), false) {
-            self.ended(Some(&reason));
-        }
-    }
-
-    /// Ends the stream because its owner asked. Messages not yet read are dropped.
-    pub(crate) fn close(&self) {
-        if self.shutdown(None, true) {
-            self.ended(None);
-        }
+    /// Waits until the stream has ended. It is a function of its own because the guard that the
+    /// wait gives back must not be held across an `await`.
+    async fn ended(&self) {
+        let mut status = self.status.subscribe();
+        let _ = status
+            .wait_for(|status| status.phase == StreamState::Closed)
+            .await;
     }
 
     /// Waits until the background task has returned, for at most `limit`.
@@ -178,34 +147,6 @@ impl Shared {
         let mut finished = self.finished.subscribe();
         let _ = tokio::time::timeout(limit, finished.wait_for(|done| *done)).await;
     }
-
-    /// Marks a new connection open and returns its number. `None` when the stream has ended
-    /// meanwhile.
-    fn set_open(&self) -> Option<u64> {
-        let end = lock(&self.end);
-        if end.closed {
-            return None;
-        }
-        self.status.send_modify(|status| {
-            status.generation += 1;
-            status.phase = StreamState::Open;
-        });
-        Some(self.status().generation)
-    }
-
-    fn set_reconnecting(&self) {
-        let end = lock(&self.end);
-        if !end.closed {
-            self.status
-                .send_modify(|status| status.phase = StreamState::Reconnecting);
-        }
-    }
-}
-
-/// Waits until the stream is closing. The watch guard is dropped before this returns, so the
-/// future that awaits it stays `Send`.
-async fn closing_signal(closing: &mut watch::Receiver<bool>) {
-    let _ = closing.wait_for(|closing| *closing).await;
 }
 
 /// Sets the `finished` flag when the task returns, however it returns.
@@ -215,30 +156,25 @@ impl Drop for Finished {
     fn drop(&mut self) {
         // The task ends the stream before it returns. If the stream is still alive here, the
         // task panicked, most likely in a callback. Ending the stream makes `next` report it.
-        self.0.fail(Error::StreamEnded(StreamEndedError {
+        self.0.end(Some(Error::StreamEnded(StreamEndedError {
             code: ABNORMAL,
             reason: String::new(),
             message: Some("therundown: the stream stopped because its background task panicked".to_string()),
-        }));
+        })));
         self.0.finished.send_replace(true);
     }
 }
 
-/// A stream that is ready to connect.
-pub(crate) struct Prepared {
-    pub(crate) shared: Arc<Shared>,
-    runner: Runner,
-    receiver: mpsc::Receiver<StreamMessage>,
-}
-
-/// Checks the settings and builds a stream, without connecting.
-pub(crate) fn prepare(
+/// Checks the settings and starts the background task of a stream. It returns the state they
+/// share and the receiving end of the message queue.
+pub(crate) fn start(
     client: &Client,
     path: &'static str,
     mut query: Query,
     v1: bool,
     options: StreamOptions,
-) -> Result<Prepared> {
+    hooks: Option<Arc<dyn Hooks>>,
+) -> Result<(Arc<Shared>, mpsc::Receiver<StreamMessage>)> {
     if let Some(problem) = &options.invalid {
         return Err(Error::invalid(problem.clone()));
     }
@@ -251,60 +187,35 @@ pub(crate) fn prepare(
     query.extend(&config.query);
     let target = Target::new(config, path, query, &key)?;
     let (sender, receiver) = mpsc::channel(options.buffer);
-    let (commands, command_queue) = mpsc::unbounded_channel();
-    let (closing, closing_seen) = watch::channel(false);
     let status = Status {
         phase: StreamState::Connecting,
-        generation: 0,
+        ever_opened: false,
     };
     let shared = Arc::new(Shared {
         options,
         key,
         status: watch::Sender::new(status),
         end: Mutex::new(End::default()),
-        closing,
         finished: watch::Sender::new(false),
-        commands,
-        hooks: Mutex::new(None),
+        hooks,
     });
     let runner = Runner {
         shared: shared.clone(),
-        hooks: None,
         sender,
-        commands: command_queue,
-        closing: closing_seen,
         target,
         v1,
     };
-    Ok(Prepared {
-        shared,
-        runner,
-        receiver,
-    })
-}
-
-impl Prepared {
-    /// Starts the background task. It returns the receiving end of the message queue.
-    pub(crate) fn spawn(self, hooks: Option<Arc<dyn Hooks>>) -> mpsc::Receiver<StreamMessage> {
-        let Prepared {
-            shared,
-            mut runner,
-            receiver,
-        } = self;
-        *lock(&shared.hooks) = hooks.clone();
-        runner.hooks = hooks;
-        tokio::spawn(runner.run());
-        receiver
-    }
+    tokio::spawn(runner.run());
+    Ok((shared, receiver))
 }
 
 /// Waits until the first connection is open. It returns the error that ended the stream when
 /// it never opened.
 pub(crate) async fn wait_open(shared: &Shared) -> Result<()> {
     let mut status = shared.status.subscribe();
-    let settled = status.wait_for(|status| status.generation > 0 || status.phase == StreamState::Closed);
+    let settled = status.wait_for(|status| status.ever_opened || status.phase == StreamState::Closed);
     // The stream may have opened and failed at once. Then the error waits in `next`.
-    if settled.await.is_ok_and(|status| status.generation > 0) {
+    if settled.await.is_ok_and(|status| status.ever_opened) {
         return Ok(());
     }
     Err(shared.take_end_error().unwrap_or(Error::StreamClosed))
@@ -426,10 +337,7 @@ impl CloseEvent {
 /// The background task of one stream.
 struct Runner {
     shared: Arc<Shared>,
-    hooks: Option<Arc<dyn Hooks>>,
     sender: mpsc::Sender<StreamMessage>,
-    commands: mpsc::UnboundedReceiver<Command>,
-    closing: watch::Receiver<bool>,
     target: Target,
     /// The legacy stream, where a message of an unknown type is a V1 line change.
     v1: bool,
@@ -437,17 +345,16 @@ struct Runner {
 
 impl Runner {
     /// Connects, reads and reconnects until the stream ends.
-    async fn run(mut self) {
+    async fn run(self) {
         let _finished = Finished(self.shared.clone());
         let mut counters = Counters::default();
         loop {
             let event = self.session().await;
-            if self.shared.is_closed() {
+            if !self.shared.enter(StreamState::Reconnecting) {
                 return;
             }
-            self.shared.set_reconnecting();
             let (code, reason) = (event.code, event.reason.clone());
-            let ever_opened = self.shared.status().generation > 0;
+            let ever_opened = self.shared.status().ever_opened;
             let options = &self.shared.options;
             let next = after_close(
                 options,
@@ -466,9 +373,9 @@ impl Runner {
                 });
             }
             match next {
-                Err(ending) => return self.shared.fail(ending),
+                Err(ending) => return self.shared.end(Some(ending)),
                 Ok(delay) => tokio::select! {
-                    _ = closing_signal(&mut self.closing) => return,
+                    _ = self.shared.ended() => return,
                     _ = tokio::time::sleep(delay) => {}
                 },
             }
@@ -477,37 +384,30 @@ impl Runner {
 
     /// Makes one connection and reads it until it ends. When the stream has ended too, the
     /// event says nothing.
-    async fn session(&mut self) -> CloseEvent {
-        let dialed = {
-            let mut closing = self.closing.clone();
-            tokio::select! {
-                biased;
-                _ = closing_signal(&mut closing) => return CloseEvent::default(),
-                dialed = self.dial() => dialed,
-            }
+    async fn session(&self) -> CloseEvent {
+        let dialed = tokio::select! {
+            biased;
+            _ = self.shared.ended() => return CloseEvent::default(),
+            dialed = self.dial() => dialed,
         };
         let mut connection = match dialed {
             Ok(connection) => connection,
             Err(event) => return event,
         };
-        let Some(generation) = self.shared.set_open() else {
-            close_politely(&mut connection).await;
-            return CloseEvent::default();
-        };
-        let opened_at = Instant::now();
-        if let Some(hooks) = &self.hooks {
-            for frame in hooks.connected(generation) {
-                if !write(&mut connection, frame).await {
-                    break;
-                }
+        let opened_at = Some(Instant::now());
+        let reconnected = self.shared.status().ever_opened;
+        let (outbox, frames) = mpsc::unbounded_channel();
+        if let Some(hooks) = &self.shared.hooks {
+            hooks.connected(outbox);
+        }
+        // When the stream has ended meanwhile, `read` hangs up at once.
+        if self.shared.enter(StreamState::Open) {
+            if let Some(on_open) = &self.shared.options.on_open {
+                on_open(reconnected);
             }
         }
-        if let Some(on_open) = &self.shared.options.on_open {
-            on_open(generation > 1);
-        }
-        let mut event = self.read(&mut connection, generation).await;
-        event.opened_at = Some(opened_at);
-        event
+        let event = self.read(&mut connection, frames).await;
+        CloseEvent { opened_at, ..event }
     }
 
     /// Makes one connection attempt.
@@ -515,27 +415,20 @@ impl Runner {
         let key = Some(self.shared.key.as_str());
         let limit = self.shared.options.connect_timeout;
         let attempt = async {
-            let tcp = TcpStream::connect((self.target.host.as_str(), self.target.port))
-                .await
-                .map_err(Dial::Io)?;
+            let tcp = TcpStream::connect((self.target.host.as_str(), self.target.port)).await?;
             // Frames are small and time matters, so they are not held back to be batched.
             let _ = tcp.set_nodelay(true);
             let socket: Box<dyn Socket> = match &self.target.tls {
                 None => Box::new(tcp),
                 Some(config) => {
                     let name = ServerName::try_from(self.target.host.clone()).map_err(|_| {
-                        Dial::Other("the host name of the base URL is not valid for TLS".to_string())
+                        std::io::Error::other("the host name of the base URL is not valid for TLS")
                     })?;
                     let connector = tokio_rustls::TlsConnector::from(config.clone());
-                    Box::new(connector.connect(name, tcp).await.map_err(Dial::Io)?)
+                    Box::new(connector.connect(name, tcp).await?)
                 }
             };
-            let mut request = self
-                .target
-                .uri
-                .as_str()
-                .into_client_request()
-                .map_err(Dial::WebSocket)?;
+            let mut request = self.target.uri.as_str().into_client_request()?;
             for (name, value) in &self.target.headers {
                 request.headers_mut().insert(name.clone(), value.clone());
             }
@@ -543,14 +436,12 @@ impl Runner {
             let config = WebSocketConfig::default()
                 .max_message_size(None)
                 .max_frame_size(None);
-            let (connection, _) = tokio_tungstenite::client_async_with_config(request, socket, Some(config))
-                .await
-                .map_err(Dial::WebSocket)?;
+            let (connection, _) =
+                tokio_tungstenite::client_async_with_config(request, socket, Some(config)).await?;
             Ok(connection)
         };
-        let failure = match tokio::time::timeout(limit, attempt).await {
+        let cause = match tokio::time::timeout(limit, attempt).await {
             Ok(Ok(connection)) => return Ok(connection),
-            Ok(Err(failure)) => failure,
             Err(_) => {
                 return Err(CloseEvent {
                     code: ABNORMAL,
@@ -560,10 +451,8 @@ impl Runner {
                     ..CloseEvent::default()
                 });
             }
-        };
-        let cause = match failure {
             // The API answered the request with an error instead of opening the stream.
-            Dial::WebSocket(WsError::Http(response)) => {
+            Ok(Err(WsError::Http(response))) => {
                 let (parts, body) = (*response).into_parts();
                 let meta = ResponseMeta {
                     status: parts.status.as_u16(),
@@ -577,19 +466,23 @@ impl Runner {
                     ..CloseEvent::default()
                 });
             }
-            Dial::WebSocket(err) => err.to_string(),
-            Dial::Io(err) => err.to_string(),
-            Dial::Other(text) => text,
+            // The library would put "IO error: " in front.
+            Ok(Err(WsError::Io(err))) => err.to_string(),
+            Ok(Err(err)) => err.to_string(),
         };
         // An error can quote the address, which holds the key when it is sent in the query.
         Err(CloseEvent::abnormal(redact(&cause, key)))
     }
 
-    /// Delivers the messages of one connection until it ends.
-    async fn read(&mut self, connection: &mut Connection, generation: u64) -> CloseEvent {
+    /// Sends the frames and delivers the messages of one connection until it ends.
+    async fn read(
+        &self,
+        connection: &mut Connection,
+        mut frames: mpsc::UnboundedReceiver<String>,
+    ) -> CloseEvent {
         let timeout = self.shared.options.heartbeat_timeout;
         let mut deadline = timeout.map(|timeout| Instant::now() + timeout);
-        let mut closing = self.closing.clone();
+        let mut ended = std::pin::pin!(self.shared.ended());
         loop {
             let silence = async {
                 match deadline {
@@ -599,18 +492,13 @@ impl Runner {
             };
             tokio::select! {
                 biased;
-                _ = closing_signal(&mut closing) => {
+                _ = &mut ended => {
                     close_politely(connection).await;
                     return CloseEvent::default();
                 }
-                command = self.commands.recv() => {
-                    // The sender lives in the shared state, which this task holds, so there is
-                    // always a command or a wait.
-                    let Some(command) = command else { return CloseEvent::default() };
-                    // A frame meant for an earlier connection is dropped.
-                    if command.generation == generation && !write(connection, command.text).await {
-                        return CloseEvent::abnormal("a request could not be written to the connection");
-                    }
+                Some(text) = frames.recv() => {
+                    // When a write fails, the connection has ended, and reading tells why.
+                    let _ = tokio::time::timeout(WRITE_TIMEOUT, connection.send(Message::text(text))).await;
                 }
                 frame = connection.next() => {
                     let message = match frame {
@@ -658,41 +546,23 @@ impl Runner {
         let Some((head, message)) = decode_frame(text, self.v1) else {
             return true;
         };
-        if let Some(hooks) = &self.hooks {
+        if let Some(hooks) = &self.shared.hooks {
             hooks.frame(&head, &message);
         }
         if matches!(message, StreamMessage::Heartbeat(_)) && !self.shared.options.heartbeats {
             return true;
         }
         match self.sender.try_send(message) {
-            Ok(()) => true,
+            Ok(()) => return true,
             Err(TrySendError::Full(_)) => {
-                self.shared
-                    .fail(Error::StreamBufferOverflow(self.shared.options.buffer));
-                false
+                let overflow = Error::StreamBufferOverflow(self.shared.options.buffer);
+                self.shared.end(Some(overflow));
             }
             // The handle is gone, so nobody is reading.
-            Err(TrySendError::Closed(_)) => {
-                self.shared.close();
-                false
-            }
+            Err(TrySendError::Closed(_)) => self.shared.end(None),
         }
+        false
     }
-}
-
-/// Why a connection attempt failed.
-enum Dial {
-    Io(std::io::Error),
-    WebSocket(WsError),
-    Other(String),
-}
-
-/// Sends one text frame. It reports whether the frame was written.
-async fn write(connection: &mut Connection, text: String) -> bool {
-    matches!(
-        tokio::time::timeout(WRITE_TIMEOUT, connection.send(Message::text(text))).await,
-        Ok(Ok(()))
-    )
 }
 
 /// Closes a connection with code 1000 and waits for the server's own close frame.
