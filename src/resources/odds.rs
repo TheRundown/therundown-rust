@@ -1556,8 +1556,8 @@ impl OddsDislocationsRequest {
         self
     }
 
-    /// Minimum top-of-book USD liquidity for exchange quotes (non-negative number). Suppresses
-    /// thin exchange noise. Defaults to 100.
+    /// Minimum `liquidity_usd` for exchange rows. With a value above `0`, exchange rows below it
+    /// or without a size are left out. Sportsbook rows are not filtered. Defaults to 100.
     pub fn min_liquidity_usd(mut self, value: f64) -> Self {
         self.min_liquidity_usd = Some(value);
         self
@@ -1702,7 +1702,8 @@ impl OddsDislocationsForEventRequest {
         self
     }
 
-    /// Minimum top-of-book USD liquidity for exchange quotes. Defaults to 100.
+    /// Minimum `liquidity_usd` for exchange rows. With a value above `0`, exchange rows below it
+    /// or without a size are left out. Sportsbook rows are not filtered. Defaults to 100.
     pub fn min_liquidity_usd(mut self, value: f64) -> Self {
         self.min_liquidity_usd = Some(value);
         self
@@ -1860,7 +1861,8 @@ impl OddsDislocationsByDateRequest {
         self
     }
 
-    /// Minimum top-of-book USD liquidity for exchange quotes. Defaults to 100.
+    /// Minimum `liquidity_usd` for exchange rows. With a value above `0`, exchange rows below it
+    /// or without a size are left out. Sportsbook rows are not filtered. Defaults to 100.
     pub fn min_liquidity_usd(mut self, value: f64) -> Self {
         self.min_liquidity_usd = Some(value);
         self
