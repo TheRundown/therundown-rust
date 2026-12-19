@@ -1522,7 +1522,9 @@ impl OddsDislocationsRequest {
         self
     }
 
-    /// Exact stored line string to match, after whitespace trimming.
+    /// Exact line to match. Keeps only the rows at this line; both sides are still priced, also
+    /// when the other side has another line. Positive spreads need their plus sign, such as
+    /// `+3.5`. If you write the URL yourself, send that as `%2B3.5`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1534,7 +1536,8 @@ impl OddsDislocationsRequest {
         self
     }
 
-    /// Positive affiliate IDs to filter participating quotes.
+    /// Positive affiliate IDs. Keeps only the rows of these venues. Fair value is still priced
+    /// from every eligible sportsbook, so one exchange alone returns its rows.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -1580,7 +1583,8 @@ impl OddsDislocationsRequest {
     }
 
     /// Maximum dislocation rows to return. Missing/invalid/below 1 uses 250; capped at 1000.
-    /// Default: 250.
+    /// `meta.as_of` is the newest of all matching rows, also the ones past the limit. Default:
+    /// 250.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1665,7 +1669,9 @@ impl OddsDislocationsForEventRequest {
         self
     }
 
-    /// Exact stored line string to match, after whitespace trimming.
+    /// Exact line to match. Keeps only the rows at this line; both sides are still priced, also
+    /// when the other side has another line. Positive spreads need their plus sign, such as
+    /// `+3.5`. If you write the URL yourself, send that as `%2B3.5`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1677,7 +1683,8 @@ impl OddsDislocationsForEventRequest {
         self
     }
 
-    /// Positive affiliate IDs to filter participating quotes.
+    /// Positive affiliate IDs. Keeps only the rows of these venues. Fair value is still priced
+    /// from every eligible sportsbook, so one exchange alone returns its rows.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -1719,7 +1726,8 @@ impl OddsDislocationsForEventRequest {
         self
     }
 
-    /// Maximum dislocation rows to return (1..1000). Defaults to 250.
+    /// Maximum dislocation rows to return (1..1000). Defaults to 250. `meta.as_of` is the newest
+    /// of all matching rows, also the ones past the limit.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1819,7 +1827,9 @@ impl OddsDislocationsByDateRequest {
         self
     }
 
-    /// Exact stored line string to match, after whitespace trimming.
+    /// Exact line to match. Keeps only the rows at this line; both sides are still priced, also
+    /// when the other side has another line. Positive spreads need their plus sign, such as
+    /// `+3.5`. If you write the URL yourself, send that as `%2B3.5`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1831,7 +1841,8 @@ impl OddsDislocationsByDateRequest {
         self
     }
 
-    /// Positive affiliate IDs to filter participating quotes.
+    /// Positive affiliate IDs. Keeps only the rows of these venues. Fair value is still priced
+    /// from every eligible sportsbook, so one exchange alone returns its rows.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -1880,7 +1891,8 @@ impl OddsDislocationsByDateRequest {
         self
     }
 
-    /// Maximum dislocation rows to return (1..1000). Defaults to 250.
+    /// Maximum dislocation rows to return (1..1000). Defaults to 250. `meta.as_of` is the newest
+    /// of all matching rows, also the ones past the limit.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
