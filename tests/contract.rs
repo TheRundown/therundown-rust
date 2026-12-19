@@ -324,15 +324,18 @@ operations! {
         |client| client.v1().lines().best(["STATUS_FINAL", "STATUS_IN_PROGRESS"])
             .odds_format(OddsFormat::Probability).period(Period::LiveFourthPeriod)
             .affiliate_ids([19, 23]).send();
-    v1GetMoneylines: r#"GET /api/v1/lines/19689726/moneyline?odds_format=probability&include=all_periods&affiliate_ids=19,23"#,
+    v1GetMoneylines: r#"GET /api/v1/lines/19689726/moneyline?odds_format=probability&include=all_periods&limit=25&cursor=abc123&affiliate_ids=19,23"#,
         |client| client.v1().lines().moneyline(19689726).odds_format(OddsFormat::Probability)
-            .include(LineInclude::AllPeriods).affiliate_ids([19, 23]).send();
-    v1GetSpreads: r#"GET /api/v1/lines/19689726/spread?odds_format=probability&include=all_periods&affiliate_ids=19,23"#,
+            .include(LineInclude::AllPeriods).limit(25).cursor("abc123").affiliate_ids([19, 23])
+            .send();
+    v1GetSpreads: r#"GET /api/v1/lines/19689726/spread?odds_format=probability&include=all_periods&limit=25&cursor=abc123&affiliate_ids=19,23"#,
         |client| client.v1().lines().spread(19689726).odds_format(OddsFormat::Probability)
-            .include(LineInclude::AllPeriods).affiliate_ids([19, 23]).send();
-    v1GetTotals: r#"GET /api/v1/lines/19689726/total?odds_format=probability&include=all_periods&affiliate_ids=19,23"#,
+            .include(LineInclude::AllPeriods).limit(25).cursor("abc123").affiliate_ids([19, 23])
+            .send();
+    v1GetTotals: r#"GET /api/v1/lines/19689726/total?odds_format=probability&include=all_periods&limit=25&cursor=abc123&affiliate_ids=19,23"#,
         |client| client.v1().lines().total(19689726).odds_format(OddsFormat::Probability)
-            .include(LineInclude::AllPeriods).affiliate_ids([19, 23]).send();
+            .include(LineInclude::AllPeriods).limit(25).cursor("abc123").affiliate_ids([19, 23])
+            .send();
     v1GetTeamTotals: r#"GET /api/v1/lines/19689726/team_total?odds_format=probability&include=all_periods&affiliate_ids=19,23"#,
         |client| client.v1().lines().team_total(19689726).odds_format(OddsFormat::Probability)
             .include(LineInclude::AllPeriods).affiliate_ids([19, 23]).send();

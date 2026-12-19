@@ -4923,6 +4923,19 @@ pub struct V1MoneylineHistoryPeriods {
     pub period_live_full_game: Vec<V1Moneyline>,
 }
 
+/// Paging state of this response. Missing when the line has no rows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct V1LineHistoryMeta {
+    /// `true` when older rows are left to read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_more: Option<bool>,
+    /// Token for the next page. Present only when `has_more` is `true`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
 /// Moneyline history for one V1 line.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -4937,6 +4950,9 @@ pub struct MoneylineHistoryResponse {
     /// History grouped by period when include=all_periods is requested.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moneyline_periods: Option<V1MoneylineHistoryPeriods>,
+    /// Meta.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<V1LineHistoryMeta>,
 }
 
 /// History rows grouped by supported period; empty period groups are omitted.
@@ -5008,6 +5024,9 @@ pub struct SpreadHistoryResponse {
     /// History grouped by period when include=all_periods is requested.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spread_periods: Option<V1SpreadHistoryPeriods>,
+    /// Meta.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<V1LineHistoryMeta>,
 }
 
 /// History rows grouped by supported period; empty period groups are omitted.
@@ -5079,6 +5098,9 @@ pub struct TotalHistoryResponse {
     /// History grouped by period when include=all_periods is requested.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_periods: Option<V1TotalHistoryPeriods>,
+    /// Meta.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<V1LineHistoryMeta>,
 }
 
 /// V1 total history row for a specific team. All V1 total fields are retained.

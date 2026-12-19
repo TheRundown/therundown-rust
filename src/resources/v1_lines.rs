@@ -48,11 +48,10 @@ impl V1Lines<'_> {
     /// Gets moneyline price history for a line.
     ///
     /// Returns recorded moneyline price changes for one sportsbook line, newest first. Without
-    /// `include`, the response contains full-game pregame history. Each returned period is capped
-    /// at the newest 1,000 eligible rows after the plan delay is applied; this V1 route has no
-    /// pagination. Authenticate with `X-TheRundown-Key` (recommended) or the `key` query
-    /// parameter. Available to API plans within their allowed sportsbooks, periods, live-odds
-    /// access and data-delay settings.
+    /// `include`, the response contains full-game pregame history. Each page has up to `limit`
+    /// rows per period, 1,000 by default. While `meta.has_more` is `true`, older rows are left:
+    /// send the same request again with `cursor` set to `meta.next_cursor`. Authenticate with
+    /// `X-TheRundown-Key` (recommended) or the `key` query parameter.
     ///
     /// - `line_id`: line ID (`line_id`) from a V1 event response. Each line ID belongs to one
     ///   sportsbook.
@@ -65,6 +64,8 @@ impl V1Lines<'_> {
             line_id,
             odds_format: None,
             include: None,
+            limit: None,
+            cursor: None,
             affiliate_ids: Vec::new(),
             options: CallOptions::default(),
         }
@@ -73,11 +74,10 @@ impl V1Lines<'_> {
     /// Gets spread price history for a line.
     ///
     /// Returns recorded spread and handicap price changes for one sportsbook line, newest first.
-    /// Without `include`, the response contains full-game pregame history. Each returned period
-    /// is capped at the newest 1,000 eligible rows after the plan delay is applied; this V1 route
-    /// has no pagination. Authenticate with `X-TheRundown-Key` (recommended) or the `key` query
-    /// parameter. Available to API plans within their allowed sportsbooks, periods, live-odds
-    /// access and data-delay settings.
+    /// Without `include`, the response contains full-game pregame history. Each page has up to
+    /// `limit` rows per period, 1,000 by default. While `meta.has_more` is `true`, older rows are
+    /// left: send the same request again with `cursor` set to `meta.next_cursor`. Authenticate
+    /// with `X-TheRundown-Key` (recommended) or the `key` query parameter.
     ///
     /// - `line_id`: line ID (`line_id`) from a V1 event response. Each line ID belongs to one
     ///   sportsbook.
@@ -90,6 +90,8 @@ impl V1Lines<'_> {
             line_id,
             odds_format: None,
             include: None,
+            limit: None,
+            cursor: None,
             affiliate_ids: Vec::new(),
             options: CallOptions::default(),
         }
@@ -98,11 +100,10 @@ impl V1Lines<'_> {
     /// Gets total (over/under) price history for a line.
     ///
     /// Returns recorded over/under total price changes for one sportsbook line, newest first.
-    /// Without `include`, the response contains full-game pregame history. Each returned period
-    /// is capped at the newest 1,000 eligible rows after the plan delay is applied; this V1 route
-    /// has no pagination. Authenticate with `X-TheRundown-Key` (recommended) or the `key` query
-    /// parameter. Available to API plans within their allowed sportsbooks, periods, live-odds
-    /// access and data-delay settings.
+    /// Without `include`, the response contains full-game pregame history. Each page has up to
+    /// `limit` rows per period, 1,000 by default. While `meta.has_more` is `true`, older rows are
+    /// left: send the same request again with `cursor` set to `meta.next_cursor`. Authenticate
+    /// with `X-TheRundown-Key` (recommended) or the `key` query parameter.
     ///
     /// - `line_id`: line ID (`line_id`) from a V1 event response. Each line ID belongs to one
     ///   sportsbook.
@@ -115,6 +116,8 @@ impl V1Lines<'_> {
             line_id,
             odds_format: None,
             include: None,
+            limit: None,
+            cursor: None,
             affiliate_ids: Vec::new(),
             options: CallOptions::default(),
         }
@@ -216,6 +219,8 @@ pub struct V1LinesMoneylineRequest {
     line_id: i64,
     odds_format: Option<OddsFormat>,
     include: Option<LineInclude>,
+    limit: Option<i64>,
+    cursor: Option<String>,
     affiliate_ids: Vec<i64>,
     options: CallOptions,
 }
@@ -241,6 +246,21 @@ impl V1LinesMoneylineRequest {
         self
     }
 
+    /// Rows per period on one page, newest first. A value above 5000 returns up to 5000 rows;
+    /// zero, a negative number, or a non-numeric value uses 1000. Default: 1000.
+    pub fn limit(mut self, value: i64) -> Self {
+        self.limit = Some(value);
+        self
+    }
+
+    /// Page token. Leave it out for the first page. While `meta.has_more` is `true`, send the
+    /// same request again with `cursor` set to `meta.next_cursor`. A token works only on the same
+    /// endpoint and with the same `include` setting; any other token returns HTTP 400.
+    pub fn cursor(mut self, value: impl Into<String>) -> Self {
+        self.cursor = Some(value.into());
+        self
+    }
+
     /// Optional comma-separated sportsbook IDs, intersected with the plan's allowed books. Since
     /// a line belongs to one sportsbook, excluding that book yields no eligible prices. Omit for
     /// the plan's eligible sportsbooks.
@@ -253,6 +273,8 @@ impl V1LinesMoneylineRequest {
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.text("include", self.include.map(|value| value.as_str()));
+        query.scalar("limit", self.limit);
+        query.text("cursor", self.cursor.as_deref());
         query.ints("affiliate_ids", &self.affiliate_ids);
         Ok(Operation {
             method: "GET",
@@ -280,6 +302,8 @@ pub struct V1LinesSpreadRequest {
     line_id: i64,
     odds_format: Option<OddsFormat>,
     include: Option<LineInclude>,
+    limit: Option<i64>,
+    cursor: Option<String>,
     affiliate_ids: Vec<i64>,
     options: CallOptions,
 }
@@ -305,6 +329,21 @@ impl V1LinesSpreadRequest {
         self
     }
 
+    /// Rows per period on one page, newest first. A value above 5000 returns up to 5000 rows;
+    /// zero, a negative number, or a non-numeric value uses 1000. Default: 1000.
+    pub fn limit(mut self, value: i64) -> Self {
+        self.limit = Some(value);
+        self
+    }
+
+    /// Page token. Leave it out for the first page. While `meta.has_more` is `true`, send the
+    /// same request again with `cursor` set to `meta.next_cursor`. A token works only on the same
+    /// endpoint and with the same `include` setting; any other token returns HTTP 400.
+    pub fn cursor(mut self, value: impl Into<String>) -> Self {
+        self.cursor = Some(value.into());
+        self
+    }
+
     /// Optional comma-separated sportsbook IDs, intersected with the plan's allowed books. Since
     /// a line belongs to one sportsbook, excluding that book yields no eligible prices. Omit for
     /// the plan's eligible sportsbooks.
@@ -317,6 +356,8 @@ impl V1LinesSpreadRequest {
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.text("include", self.include.map(|value| value.as_str()));
+        query.scalar("limit", self.limit);
+        query.text("cursor", self.cursor.as_deref());
         query.ints("affiliate_ids", &self.affiliate_ids);
         Ok(Operation {
             method: "GET",
@@ -344,6 +385,8 @@ pub struct V1LinesTotalRequest {
     line_id: i64,
     odds_format: Option<OddsFormat>,
     include: Option<LineInclude>,
+    limit: Option<i64>,
+    cursor: Option<String>,
     affiliate_ids: Vec<i64>,
     options: CallOptions,
 }
@@ -369,6 +412,21 @@ impl V1LinesTotalRequest {
         self
     }
 
+    /// Rows per period on one page, newest first. A value above 5000 returns up to 5000 rows;
+    /// zero, a negative number, or a non-numeric value uses 1000. Default: 1000.
+    pub fn limit(mut self, value: i64) -> Self {
+        self.limit = Some(value);
+        self
+    }
+
+    /// Page token. Leave it out for the first page. While `meta.has_more` is `true`, send the
+    /// same request again with `cursor` set to `meta.next_cursor`. A token works only on the same
+    /// endpoint and with the same `include` setting; any other token returns HTTP 400.
+    pub fn cursor(mut self, value: impl Into<String>) -> Self {
+        self.cursor = Some(value.into());
+        self
+    }
+
     /// Optional comma-separated sportsbook IDs, intersected with the plan's allowed books. Since
     /// a line belongs to one sportsbook, excluding that book yields no eligible prices. Omit for
     /// the plan's eligible sportsbooks.
@@ -381,6 +439,8 @@ impl V1LinesTotalRequest {
         let mut query = Query::default();
         query.text("odds_format", self.odds_format.map(|value| value.as_str()));
         query.text("include", self.include.map(|value| value.as_str()));
+        query.scalar("limit", self.limit);
+        query.text("cursor", self.cursor.as_deref());
         query.ints("affiliate_ids", &self.affiliate_ids);
         Ok(Operation {
             method: "GET",
