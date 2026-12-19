@@ -9,6 +9,7 @@ All notable changes to this crate are recorded in this file. The format follows 
 - `client.odds().dislocations`, `client.odds().dislocations_for_event` and `client.odds().dislocations_by_date` for the cross-venue dislocations endpoints, with `VenueType` and `DislocationSort` parameter enums and `DislocationRow` / `DislocationsResponse` models.
 - `client.markets().history(event_id)` takes a `cursor`, and its `.items()` reads an event's whole price history page by page.
 - `client.odds().sample` for the fixed `GET /api/v2/odds/sample` showcase (`OddsSampleResponse`, zero data points).
+- `client.v1().lines().moneyline(line_id)`, `spread` and `total` read a line's history page by page: they take `.limit()` and `.cursor()`, and the responses have `meta`. While `meta.has_more` is `Some(true)`, send the request again with `.cursor()` set to `meta.next_cursor`.
 
 ### Changed
 
