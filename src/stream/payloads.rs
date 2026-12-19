@@ -220,14 +220,16 @@ pub struct PlayUpdate {
     /// Identifier of the play within the event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub play_id: Option<i64>,
-    /// Monotonic ordering key within the event. Use with `before_sequence` to page backwards or
-    /// `after_sequence` to fetch newer plays.
+    /// Position of the play in the timeline. Use with `before_sequence` to page backwards or
+    /// `after_sequence` to fetch newer plays. Key stored plays by `play_id`, because a confirmed
+    /// basket or goal can move to a higher `sequence`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<i64>,
-    /// Possession/acting team. May be omitted while per-play attribution rolls out.
+    /// Team the play belongs to. Omitted on plays without a team, such as the end of a period.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_id: Option<i64>,
-    /// Quarter, half, inning or period in which the play occurred.
+    /// Quarter, half, inning, set, round or period of the play. Omitted on plays outside a
+    /// period.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period: Option<i64>,
     /// Baseball half-inning indicator, such as top or bottom.
@@ -238,13 +240,13 @@ pub struct PlayUpdate {
     /// NFL).
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_: Option<String>,
-    /// Recorded outcome of the play.
+    /// Outcome of the play, where it has one, such as `saved` for a soccer shot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
     /// Human-readable explanation of the play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Whether this play scored. May be omitted while per-play attribution rolls out.
+    /// Whether this play scored.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scoring_play: Option<bool>,
     /// Points/runs/goals credited by this play.
@@ -256,14 +258,14 @@ pub struct PlayUpdate {
     /// Home score after this play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score_home_after: Option<i64>,
-    /// Game clock display at the time of the play, where applicable.
+    /// Clock at the moment of the play. Football and basketball send the time left in the period,
+    /// hockey the time played, soccer the match minute. Baseball omits it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_clock: Option<String>,
     /// Timestamp at which this play occurred, in UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub occurred_at: Option<String>,
-    /// Players involved in the play. May be omitted while per-play attribution rolls out; not
-    /// available for NFL/NCAAF live plays.
+    /// Players involved in the play. Omitted when the play names no player.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -275,9 +277,9 @@ pub struct PlayUpdate {
     /// NFL/NCAAF-only play details.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub football: Option<PlayFootball>,
-    /// Present and true when a basket or goal is provisional and has not yet been officially
-    /// confirmed. The same play retains its identity on confirmation; this member is then
-    /// omitted. Clients should upsert by play_id rather than append a second copy.
+    /// Present and true while a basket or goal waits for confirmation. The confirmed play keeps
+    /// its `play_id` and omits this field, but it can move to a higher `sequence`. Update by
+    /// `play_id` rather than append a second copy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provisional: Option<bool>,
     /// Canonical V2 event ID.

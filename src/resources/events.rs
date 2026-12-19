@@ -57,11 +57,11 @@ impl Events<'_> {
     /// Gets event snapshots across sports for a date.
     ///
     /// Returns event snapshots across the requested sports for one date, including scores, teams
-    /// and matching market prices. Omit sport_ids to select all game sports in the one-day
-    /// window; futures/competition events use the futures endpoints. The normal plan event cap
-    /// applies independently per sport. When truncation occurs, X-Total-Events is the combined
-    /// pre-cap count and X-Events-Limit is the per-sport cap. Authenticate with X-TheRundown-Key
-    /// (recommended) or key=.
+    /// and matching market prices. Name the sports, markets and books you need with sport_ids,
+    /// market_ids and affiliate_ids: without these filters a busy day can return several
+    /// megabytes and take more than 10 seconds. Omit sport_ids to select all game sports in the
+    /// one-day window; futures/competition events use the futures endpoints. The normal plan
+    /// event cap applies independently per sport.
     ///
     /// - `date`: caller-local calendar date, formatted YYYY-MM-DD. The offset query parameter
     ///   sets the day boundary.
@@ -264,11 +264,11 @@ impl Events<'_> {
     /// Gets play-by-play for an event.
     ///
     /// Returns the play-by-play timeline for a live or completed event: one entry per play with
-    /// description, period, game clock, running score, and (as attribution rolls out) the players
-    /// involved. Live game state and play-by-play require an Ultra plan or higher; keys on lower
-    /// tiers receive a `403`. The companion `live_game_state` snapshot (current inning/quarter,
-    /// count, base runners, possession, and more) is embedded on live event payloads for entitled
-    /// keys.
+    /// description, period, game clock, running score and the players involved. Live game state
+    /// and play-by-play require an Ultra plan or higher; keys on lower tiers receive a `403`. The
+    /// companion `live_game_state` snapshot (current inning/quarter, count, base runners,
+    /// possession, and more) is embedded on live event payloads for entitled keys. Also available
+    /// for streaming via the `plays` channel on the V2 WebSocket.
     ///
     /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
     ///
@@ -386,7 +386,8 @@ impl EventsListRequest {
 
     /// Only return main lines (primary odds, not alternates). On opening and closing endpoints,
     /// this selects main lines in the snapshot. Use history to follow which line was main at each
-    /// timestamp. Default: false.
+    /// timestamp. A live moneyline with only one side on offer is not a main line. Default:
+    /// false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
@@ -568,7 +569,7 @@ impl EventsListByDateRequest {
 
     /// Only literal true enables main-line-only prices. Uses the same event snapshot logic as the
     /// single-sport route; main_line=true takes precedence over line_scope and returns open main
-    /// lines. Default: false.
+    /// lines. A live moneyline with only one side on offer is not a main line. Default: false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
@@ -723,7 +724,8 @@ impl EventsGetRequest {
 
     /// Only return main lines (primary odds, not alternates). On opening and closing endpoints,
     /// this selects main lines in the snapshot. Use history to follow which line was main at each
-    /// timestamp. Default: false.
+    /// timestamp. A live moneyline with only one side on offer is not a main line. Default:
+    /// false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
@@ -1277,7 +1279,8 @@ impl EventsPlaysRequest {
     /// Catch-up cursor: returns plays with `sequence` higher than this value, oldest first, up to
     /// `limit`. Pass the highest `sequence` you already have to fetch newer plays; if a page
     /// returns `limit` plays, repeat with the new highest `sequence`. Cannot be combined with
-    /// `before_sequence` (HTTP 400). `0` or a non-numeric value is ignored.
+    /// `before_sequence` (HTTP 400). `0` or a non-numeric value is ignored, and you get the
+    /// newest plays.
     pub fn after_sequence(mut self, value: i64) -> Self {
         self.after_sequence = Some(value);
         self

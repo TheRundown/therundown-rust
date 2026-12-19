@@ -354,11 +354,9 @@ impl Odds<'_> {
     /// Gets a fixed V2 odds showcase sample.
     ///
     /// Returns a fixed, marked single-event V2 odds showcase for schema and coverage evaluation.
-    /// Authenticate with X-TheRundown-Key (recommended) or key=. Returns X-Datapoints: 0 and
-    /// consumes zero data points. Accessible even after a Free API key reaches its daily or
-    /// monthly data-point cap. Demonstrates sharp and US sportsbooks (including Pinnacle),
-    /// prediction exchanges (Kalshi, Polymarket, Polymarket US, Novig, ProphetX), player props,
-    /// openers and closing snapshots, fair-value consensus, and cross-venue dislocations.
+    /// Authenticate with X-TheRundown-Key (recommended) or key=. Consumes zero data points, so
+    /// the response has no X-Datapoints header. Accessible even after a Free API key reaches its
+    /// daily or monthly data-point cap.
     ///
     /// `GET /api/v2/odds/sample`.
     pub fn sample(&self) -> OddsSampleRequest {
@@ -618,7 +616,8 @@ impl OddsBestLineRequest {
         self
     }
 
-    /// Exact line to match. Omit to allow main-line ranking.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
+    /// the URL yourself, send that as `%2B3.5`. Omit to allow main-line ranking.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -752,7 +751,8 @@ impl OddsBestLineForEventRequest {
         self
     }
 
-    /// Exact line to match. Omit to allow main-line ranking.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
+    /// the URL yourself, send that as `%2B3.5`. Omit to allow main-line ranking.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -885,7 +885,9 @@ impl OddsBestLinesRequest {
         self
     }
 
-    /// Exact line to match. Omit to rank main lines by bettor-favorable line, then price.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
+    /// the URL yourself, send that as `%2B3.5`. Omit to rank main lines by bettor-favorable line,
+    /// then price.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1023,7 +1025,8 @@ impl OddsConsensusRequest {
         self
     }
 
-    /// Exact stored line string to match, after whitespace trimming.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
+    /// the URL yourself, send that as `%2B3.5`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1179,7 +1182,8 @@ impl OddsConsensusForEventRequest {
         self
     }
 
-    /// Exact stored line string to match, after whitespace trimming.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
+    /// the URL yourself, send that as `%2B3.5`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1348,7 +1352,8 @@ impl OddsConsensusByDateRequest {
         self
     }
 
-    /// Exact stored line string to match, after whitespace trimming.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
+    /// the URL yourself, send that as `%2B3.5`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -2238,8 +2243,8 @@ impl OddsOutliersRequest {
         self
     }
 
-    /// Exact stored line string to match, after whitespace trimming. Applied only when market_id
-    /// is supplied.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
+    /// the URL yourself, send that as `%2B3.5`. Applied only when market_id is supplied.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -2403,8 +2408,8 @@ impl OddsOutliersByDateRequest {
         self
     }
 
-    /// Exact stored line string to match, after whitespace trimming. Applied only when market_id
-    /// is supplied.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
+    /// the URL yourself, send that as `%2B3.5`. Applied only when market_id is supplied.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
