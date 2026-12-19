@@ -50,8 +50,9 @@ impl V1Lines<'_> {
     /// Returns recorded moneyline price changes for one sportsbook line, newest first. Without
     /// `include`, the response contains full-game pregame history. Each page has up to `limit`
     /// rows per period, 1,000 by default. While `meta.has_more` is `true`, older rows are left:
-    /// send the same request again with `cursor` set to `meta.next_cursor`. Authenticate with
-    /// `X-TheRundown-Key` (recommended) or the `key` query parameter.
+    /// send the same request again with `cursor` set to `meta.next_cursor`. A page can hold fewer
+    /// rows than `limit` and still have more, so stop only when `has_more` is `false`.
+    /// Authenticate with `X-TheRundown-Key` (recommended) or the `key` query parameter.
     ///
     /// - `line_id`: line ID (`line_id`) from a V1 event response. Each line ID belongs to one
     ///   sportsbook.
@@ -76,8 +77,8 @@ impl V1Lines<'_> {
     /// Returns recorded spread and handicap price changes for one sportsbook line, newest first.
     /// Without `include`, the response contains full-game pregame history. Each page has up to
     /// `limit` rows per period, 1,000 by default. While `meta.has_more` is `true`, older rows are
-    /// left: send the same request again with `cursor` set to `meta.next_cursor`. Authenticate
-    /// with `X-TheRundown-Key` (recommended) or the `key` query parameter.
+    /// left: send the same request again with `cursor` set to `meta.next_cursor`. A page can hold
+    /// fewer rows than `limit` and still have more, so stop only when `has_more` is `false`.
     ///
     /// - `line_id`: line ID (`line_id`) from a V1 event response. Each line ID belongs to one
     ///   sportsbook.
@@ -102,8 +103,8 @@ impl V1Lines<'_> {
     /// Returns recorded over/under total price changes for one sportsbook line, newest first.
     /// Without `include`, the response contains full-game pregame history. Each page has up to
     /// `limit` rows per period, 1,000 by default. While `meta.has_more` is `true`, older rows are
-    /// left: send the same request again with `cursor` set to `meta.next_cursor`. Authenticate
-    /// with `X-TheRundown-Key` (recommended) or the `key` query parameter.
+    /// left: send the same request again with `cursor` set to `meta.next_cursor`. A page can hold
+    /// fewer rows than `limit` and still have more, so stop only when `has_more` is `false`.
     ///
     /// - `line_id`: line ID (`line_id`) from a V1 event response. Each line ID belongs to one
     ///   sportsbook.

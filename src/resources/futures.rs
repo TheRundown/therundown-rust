@@ -163,9 +163,9 @@ impl FuturesListRequest {
     }
 
     /// Market IDs, intersected with the future-class market set (1141 = Tournament Winner on
-    /// every futures sport; golf adds 1392 to 1396). When omitted, all future-class markets are
-    /// returned. Game-market IDs match no markets here (events still return, with empty markets
-    /// arrays).
+    /// every futures sport). `GET /api/v2/markets?class=future` lists the whole set. When
+    /// omitted, all future-class markets are returned. Game-market IDs match no markets here
+    /// (events still return, with empty markets arrays).
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self

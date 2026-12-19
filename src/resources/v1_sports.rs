@@ -23,8 +23,8 @@ impl V1Sports<'_> {
     /// Lists all sports.
     ///
     /// Lists the sport IDs and names used by the API. Use these IDs in sport-scoped paths. No API
-    /// key is required. This metadata response reports `X-Datapoints: 0`; authenticated requests
-    /// still follow account and request-rate limits.
+    /// key is required. This metadata response uses no data points, so it has no `X-Datapoints`
+    /// header. Authenticated requests still follow account and request-rate limits.
     ///
     /// `GET /api/v1/sports` (no API key needed).
     pub fn list(&self) -> V1SportsListRequest {
@@ -40,7 +40,8 @@ impl V1Sports<'_> {
     /// previous local date while any of its events is unfinished. Use these date values to choose
     /// a dated events request. Canceled events count unless explicitly excluded. Authenticate
     /// with `X-TheRundown-Key` (recommended) or the `key` query parameter. Available to API plans
-    /// within their allowed sportsbooks, periods, live-odds access and data-delay settings.
+    /// within their allowed sportsbooks, periods, live-odds access and data-delay settings. This
+    /// metadata response uses no data points, so it has no `X-Datapoints` header.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -64,8 +65,8 @@ impl V1Sports<'_> {
     /// conference/division metadata. An unknown sport returns an empty teams list. Authenticate
     /// with `X-TheRundown-Key` (recommended) or the `key` query parameter. Available to API plans
     /// within their allowed sportsbooks, periods, live-odds access and data-delay settings. This
-    /// metadata response reports `X-Datapoints: 0`; authenticated requests still follow account
-    /// and request-rate limits.
+    /// metadata response uses no data points, so it has no `X-Datapoints` header. Authenticated
+    /// requests still follow account and request-rate limits.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -85,8 +86,8 @@ impl V1Sports<'_> {
     /// schedules and dated event listings. Unknown sports return an empty list. Authenticate with
     /// `X-TheRundown-Key` (recommended) or the `key` query parameter. Available to API plans
     /// within their allowed sportsbooks, periods, live-odds access and data-delay settings. This
-    /// metadata response reports `X-Datapoints: 0`; authenticated requests still follow account
-    /// and request-rate limits.
+    /// metadata response uses no data points, so it has no `X-Datapoints` header. Authenticated
+    /// requests still follow account and request-rate limits.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -106,8 +107,8 @@ impl V1Sports<'_> {
     /// event schedules and dated event listings. Unknown sports return an empty list.
     /// Authenticate with `X-TheRundown-Key` (recommended) or the `key` query parameter. Available
     /// to API plans within their allowed sportsbooks, periods, live-odds access and data-delay
-    /// settings. This metadata response reports `X-Datapoints: 0`; authenticated requests still
-    /// follow account and request-rate limits.
+    /// settings. This metadata response uses no data points, so it has no `X-Datapoints` header.
+    /// Authenticated requests still follow account and request-rate limits.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.

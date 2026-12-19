@@ -441,7 +441,8 @@ pub struct MarketLinePriceResponse {
     /// Identifier of this book line-price record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// American odds price. Value of 0.0001 means "off the board".
+    /// American odds price. If `closed_at` is set, the line is closed and this is the last price
+    /// before the close.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<NumberOrString>,
     /// Change from previous price.
@@ -563,7 +564,7 @@ pub struct MarketResponse {
     pub participants: Vec<MarketParticipantResponse>,
 }
 
-/// Player or team participating in a play.
+/// Player or team that took part in the play.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -577,10 +578,11 @@ pub struct PlayParticipant {
     /// Team identifier returned by the team and roster endpoints.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_id: Option<i64>,
-    /// Role of this participant in the play.
+    /// Role of this participant in the play, such as `scorer`, `passer` or `batter`. Tennis omits
+    /// it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
-    /// Full position name.
+    /// Position abbreviation, such as `G`, `QB` or `LW`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<String>,
 }
@@ -603,7 +605,7 @@ pub struct LastPlayRef {
     /// Sport-specific play type.
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_: Option<String>,
-    /// Recorded outcome of the play.
+    /// Outcome of the play, where it has one, such as `saved` for a soccer shot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
     /// Human-readable explanation of the play.
@@ -621,7 +623,7 @@ pub struct LastPlayRef {
     /// Timestamp at which this play occurred, in UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub occurred_at: Option<String>,
-    /// Participants represented in this market.
+    /// Players involved in the play. Omitted when the play names no player.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -659,13 +661,16 @@ pub struct LiveGameStateMlb {
     /// Outs in the current half-inning.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outs: Option<i64>,
-    /// Whether first base is occupied.
+    /// Runner on first base. Omitted when the base is empty. When the runner is not identified,
+    /// `player_id` is 0 and `name` is empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_first: Option<PlayPlayerSummary>,
-    /// Whether second base is occupied.
+    /// Runner on second base. Omitted when the base is empty. When the runner is not identified,
+    /// `player_id` is 0 and `name` is empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_second: Option<PlayPlayerSummary>,
-    /// Whether third base is occupied.
+    /// Runner on third base. Omitted when the base is empty. When the runner is not identified,
+    /// `player_id` is 0 and `name` is empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_third: Option<PlayPlayerSummary>,
     /// Current batter profile, when supplied.
@@ -721,16 +726,16 @@ pub struct LiveGameStateBasketball {
     /// Team identifier currently recorded in possession.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub possession_team_id: Option<i64>,
-    /// Remaining home-team timeouts.
+    /// Remaining home-team timeouts. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_timeouts: Option<i64>,
-    /// Remaining away-team timeouts.
+    /// Remaining away-team timeouts. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_timeouts: Option<i64>,
-    /// Whether the home team is currently in the bonus.
+    /// Whether the home team is currently in the bonus. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_in_bonus: Option<bool>,
-    /// Whether the away team is currently in the bonus.
+    /// Whether the away team is currently in the bonus. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_in_bonus: Option<bool>,
 }
@@ -743,10 +748,10 @@ pub struct LiveGameStateHockey {
     /// Team identifier currently recorded in possession.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub possession_team_id: Option<i64>,
-    /// Skater strength situation (e.g. even strength, power play).
+    /// Skater strength situation (e.g. even strength, power play). Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strength: Option<String>,
-    /// Team identifier currently on a power play, when applicable.
+    /// Team identifier currently on a power play, when applicable. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub power_play_team_id: Option<i64>,
     /// Recorded home shots on goal.
@@ -755,10 +760,10 @@ pub struct LiveGameStateHockey {
     /// Recorded away shots on goal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_shots_on_goal: Option<i64>,
-    /// Whether the home goalie is currently pulled.
+    /// Whether the home goalie is currently pulled. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_goalie_pulled: Option<bool>,
-    /// Whether the away goalie is currently pulled.
+    /// Whether the away goalie is currently pulled. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_goalie_pulled: Option<bool>,
 }
@@ -857,13 +862,13 @@ pub struct LiveGameState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sport_id: Option<i64>,
     /// Sport slug: `mlb`, `nba`, `nba-summer`, `ncaab`, `nfl`, `ncaaf`, `nhl`, `wnba`, `soccer`,
-    /// or `tennis`.
+    /// `tennis`, or `ufc`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sport: Option<String>,
     /// Current period/inning/quarter number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period: Option<i64>,
-    /// Half within the period where applicable (`top` or `bot` for MLB innings).
+    /// `top` or `bot` in baseball, and `half` at halftime in basketball. Omitted otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub half_indicator: Option<String>,
     /// Clock display string. Omitted when inapplicable or not yet known.
@@ -872,7 +877,8 @@ pub struct LiveGameState {
     /// The same clock in seconds. Omitted when inapplicable or not yet known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_seconds: Option<i64>,
-    /// Whether the clock has been observed running. Omitted when inapplicable or not yet known.
+    /// Whether the clock has been observed running. Sent for football and soccer. Basketball and
+    /// hockey games usually omit it until the game is over, when it is `false`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_running: Option<bool>,
     /// When this clock value was observed, separate from the state row's updated_at.
@@ -1154,13 +1160,13 @@ pub struct PlayMlb {
     /// Pitch velocity in miles per hour, when supplied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pitch_speed_mph: Option<f64>,
-    /// Batted-ball exit velocity in miles per hour, when supplied.
+    /// Batted-ball exit velocity in miles per hour. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exit_velocity_mph: Option<f64>,
-    /// Batted-ball travel distance in feet, when supplied.
+    /// Batted-ball travel distance in feet. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hit_distance_ft: Option<f64>,
-    /// Batted-ball launch angle in degrees, when supplied.
+    /// Batted-ball launch angle in degrees. Not sent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub launch_angle_deg: Option<f64>,
 }
@@ -1204,14 +1210,16 @@ pub struct Play {
     /// Identifier of the play within the event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub play_id: Option<i64>,
-    /// Monotonic ordering key within the event. Use with `before_sequence` to page backwards or
-    /// `after_sequence` to fetch newer plays.
+    /// Position of the play in the timeline. Use with `before_sequence` to page backwards or
+    /// `after_sequence` to fetch newer plays. Key stored plays by `play_id`, because a confirmed
+    /// basket or goal can move to a higher `sequence`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<i64>,
-    /// Possession/acting team. May be omitted while per-play attribution rolls out.
+    /// Team the play belongs to. Omitted on plays without a team, such as the end of a period.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_id: Option<i64>,
-    /// Quarter, half, inning or period in which the play occurred.
+    /// Quarter, half, inning, set, round or period of the play. Omitted on plays outside a
+    /// period.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period: Option<i64>,
     /// Baseball half-inning indicator, such as top or bottom.
@@ -1222,13 +1230,13 @@ pub struct Play {
     /// NFL).
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_: Option<String>,
-    /// Recorded outcome of the play.
+    /// Outcome of the play, where it has one, such as `saved` for a soccer shot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
     /// Human-readable explanation of the play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Whether this play scored. May be omitted while per-play attribution rolls out.
+    /// Whether this play scored.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scoring_play: Option<bool>,
     /// Points/runs/goals credited by this play.
@@ -1240,14 +1248,14 @@ pub struct Play {
     /// Home score after this play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score_home_after: Option<i64>,
-    /// Game clock display at the time of the play, where applicable.
+    /// Clock at the moment of the play. Football and basketball send the time left in the period,
+    /// hockey the time played, soccer the match minute. Baseball omits it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_clock: Option<String>,
     /// Timestamp at which this play occurred, in UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub occurred_at: Option<String>,
-    /// Players involved in the play. May be omitted while per-play attribution rolls out; not
-    /// available for NFL/NCAAF live plays.
+    /// Players involved in the play. Omitted when the play names no player.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -1259,9 +1267,9 @@ pub struct Play {
     /// NFL/NCAAF-only play details.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub football: Option<PlayFootball>,
-    /// Present and true when a basket or goal is provisional and has not yet been officially
-    /// confirmed. The same play retains its identity on confirmation; this member is then
-    /// omitted. Clients should upsert by play_id rather than append a second copy.
+    /// Present and true while a basket or goal waits for confirmation. The confirmed play keeps
+    /// its `play_id` and omits this field, but it can move to a higher `sequence`. Update by
+    /// `play_id` rather than append a second copy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provisional: Option<bool>,
 }
@@ -1472,6 +1480,10 @@ pub struct AvailableMarket {
     /// open price after the request's filters.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_event_count: Option<i64>,
+    /// Present only with `include_counts=1`. Number of distinct sportsbooks with at least one
+    /// price for this market after the request's filters.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub book_count: Option<i64>,
 }
 
 /// A market definition with the number of sportsbooks that price it for the event.
@@ -1573,10 +1585,11 @@ pub struct MarketLinePriceHistory {
     /// without a numeric line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
-    /// Quoted odds in the response odds format; 0.0001 is the off-board sentinel.
+    /// Quoted odds in the response odds format. Rows from before February 2026 can have `0.0001`
+    /// for a withdrawn line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<String>,
-    /// Price recorded immediately before this history update.
+    /// Price before this change. Omitted on `open` rows, which have none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub previous_price: Option<String>,
     /// Closing timestamp for this history row; omitted if no recorded closure.
@@ -1636,7 +1649,8 @@ pub struct OpeningPricesMeta {
 #[serde(default)]
 #[non_exhaustive]
 pub struct OpeningPricesPrice {
-    /// Quoted odds in the response odds format; 0.0001 is the off-board sentinel.
+    /// Quoted odds in the response odds format. Rows from before February 2026 can have `0.0001`
+    /// for a withdrawn line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<String>,
     /// Time at which this opening price was recorded, in UTC.
@@ -1881,7 +1895,7 @@ pub struct MarketDeltaEntry {
     /// American odds price as a string (e.g., "-110", "150").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<String>,
-    /// Previous price before this change.
+    /// Price before this change. Omitted on `open` rows, which have none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub previous_price: Option<String>,
     /// Type of change: `price`, `open`, `close`, `reopen`, `main_line` (main-line flag changed at
@@ -3224,10 +3238,11 @@ pub struct PlayerNormalized {
     /// Number of recorded seasons of player experience.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub experience_years: Option<i64>,
-    /// Whether the player profile currently reports an active player.
+    /// `true` for a current player. Use this field, not `status`, to pick the current roster.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
-    /// Current status text for the player.
+    /// Status text. Former players can still have `Active` here: use `active` to pick current
+    /// players.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     /// MLB only: batting side.
@@ -4941,7 +4956,9 @@ pub struct V1LineHistoryMeta {
 #[serde(default)]
 #[non_exhaustive]
 pub struct MoneylineHistoryResponse {
-    /// Full-game history rows, omitted when there are none or a grouped response is requested.
+    /// Full-game history rows. An empty array when no row matches, for example when
+    /// `affiliate_ids` leaves out the line's sportsbook. Left out when a grouped response is
+    /// requested.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -5015,7 +5032,9 @@ pub struct V1SpreadHistoryPeriods {
 #[serde(default)]
 #[non_exhaustive]
 pub struct SpreadHistoryResponse {
-    /// Full-game history rows, omitted when there are none or a grouped response is requested.
+    /// Full-game history rows. An empty array when no row matches, for example when
+    /// `affiliate_ids` leaves out the line's sportsbook. Left out when a grouped response is
+    /// requested.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -5089,7 +5108,9 @@ pub struct V1TotalHistoryPeriods {
 #[serde(default)]
 #[non_exhaustive]
 pub struct TotalHistoryResponse {
-    /// Full-game history rows, omitted when there are none or a grouped response is requested.
+    /// Full-game history rows. An empty array when no row matches, for example when
+    /// `affiliate_ids` leaves out the line's sportsbook. Left out when a grouped response is
+    /// requested.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"

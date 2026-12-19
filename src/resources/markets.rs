@@ -47,10 +47,10 @@ impl Markets<'_> {
     /// Gets available markets for a sport and date.
     ///
     /// Lists available market definitions for one sport and caller-local date. With
-    /// include_counts=1 each definition also reports the number of distinct matching sportsbooks;
-    /// filters constrain the count. Authenticate server-side using X-TheRundown-Key, or the
-    /// legacy key query parameter. Availability, bookmaker/period filters, history depth and data
-    /// delay follow the API key's plan. This endpoint consumes zero data points.
+    /// include_counts=1 each definition also has the number of matching games and sportsbooks.
+    /// Your filters apply to these counts. Authenticate server-side using X-TheRundown-Key, or
+    /// the legacy key query parameter. Availability, bookmaker/period filters, history depth and
+    /// data delay follow the API key's plan. This endpoint consumes zero data points.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -78,10 +78,10 @@ impl Markets<'_> {
     /// Gets available markets by date.
     ///
     /// Lists available market definitions for events on a caller-local date, grouped by sport.
-    /// Use include_counts=1 to add distinct sportsbook coverage counts without returning the full
-    /// event-price tree. Authenticate server-side using X-TheRundown-Key, or the legacy key query
-    /// parameter. Availability, bookmaker/period filters, history depth and data delay follow the
-    /// API key's plan. This endpoint consumes zero data points.
+    /// Use include_counts=1 to add the number of games and sportsbooks per market without
+    /// returning the full event-price tree. Authenticate server-side using X-TheRundown-Key, or
+    /// the legacy key query parameter. Availability, bookmaker/period filters, history depth and
+    /// data delay follow the API key's plan. This endpoint consumes zero data points.
     ///
     /// - `date`: caller-local calendar date, formatted YYYY-MM-DD. The offset query parameter
     ///   sets the day boundary.
@@ -441,8 +441,8 @@ impl MarketsAvailableRequest {
         self
     }
 
-    /// Set to 1 to add event_count and open_event_count to each market definition. Omitted and
-    /// all other values keep the legacy response shape.
+    /// Set to 1 to add event_count, open_event_count and book_count to each market definition.
+    /// Omitted and all other values keep the legacy response shape.
     pub fn include_counts(mut self, value: bool) -> Self {
         self.include_counts = Some(value);
         self
@@ -545,8 +545,8 @@ impl MarketsAvailableByDateRequest {
         self
     }
 
-    /// Set to 1 to add event_count and open_event_count to each market definition. Omitted and
-    /// all other values keep the legacy response shape.
+    /// Set to 1 to add event_count, open_event_count and book_count to each market definition.
+    /// Omitted and all other values keep the legacy response shape.
     pub fn include_counts(mut self, value: bool) -> Self {
         self.include_counts = Some(value);
         self
@@ -964,7 +964,8 @@ impl MarketsLineHistoryRequest {
         self
     }
 
-    /// Filter by line value.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
+    /// the URL yourself, send that as `%2B3.5`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1249,7 +1250,7 @@ impl MarketsDeltaRequest {
         self
     }
 
-    /// Maximum returned delta rows. Default1000; invalid or nonpositive values use 1000 and
+    /// Maximum returned delta rows. Default 1000; invalid or nonpositive values use 1000 and
     /// values above 5000 are capped.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
