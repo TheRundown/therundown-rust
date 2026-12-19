@@ -2435,16 +2435,26 @@ pub struct DislocationRow {
     /// Full Kelly staking fraction for the dislocation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kelly_fraction: Option<f64>,
-    /// Top-of-book available stake in USD when reported by an exchange.
+    /// USD size the exchange reports for this price. What it measures depends on the venue, as
+    /// listed in [Liquidity and max
+    /// stake](https://docs.therundown.io/api-reference/v2/websocket#liquidity-and-max-stake). For
+    /// Kalshi, Polymarket and Novig it is resting depth across the order book, not the stake
+    /// available at the posted price. It is the newest stored size when the row is sent, and the
+    /// field is left out when that size is missing or zero. Kalshi and Novig store a size change
+    /// at unchanged odds without sending an update, so a WebSocket row keeps its size until the
+    /// row's next update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub liquidity_usd: Option<f64>,
-    /// Executable stake size in USD at top of book.
+    /// Equal to `liquidity_usd` when it is present. For Kalshi, Polymarket and Novig that is
+    /// book-wide depth, so it can be more than you can stake at the posted price.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub executable_stake_usd: Option<f64>,
-    /// Estimated expected profit in USD at top of book.
+    /// Expected profit in USD, `executable_stake_usd` × `ev_pct` / 100, rounded to cents. The
+    /// same venue note as `executable_stake_usd` applies. `sort=profit` ranks by it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub estimated_executable_profit_usd: Option<f64>,
-    /// Liquidity depth basis (top_of_book when exchange liquidity is present).
+    /// Always `top_of_book` when `liquidity_usd` is present, whatever the venue measures. Read
+    /// `liquidity_usd` for what the size covers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub liquidity_depth_level: Option<String>,
     /// Number of independent sportsbook clusters in the fair consensus.
