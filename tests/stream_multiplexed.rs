@@ -488,6 +488,7 @@ async fn a_resync_hint_is_not_a_gap() {
     })
     .await;
     let (_made, _) = subscribed(&stream, &mut connection, Channel::Markets, params()).await;
+    assert_eq!(message(stream.next()).await.message_type(), "subscribed");
     // A price change with an empty payload, so that it arrives as a market price delta.
     let price = json!({ "meta": { "type": "market_price" }, "data": {} });
     let update =
@@ -499,7 +500,7 @@ async fn a_resync_hint_is_not_a_gap() {
     let hint = json!({
         "type": "resync_hint", "id": "markets-1", "code": "history_tail_gap",
         "message": "history tail dropped rows (queue_overflow); send resync or fetch REST snapshot/delta to catch up",
-        "sequence": 812, "cursor": "8568710041",
+        "sequence": 812, "lower_bound": "8568710041",
     });
     connection.send(hint.to_string());
     connection.send(update(3));

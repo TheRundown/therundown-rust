@@ -68,8 +68,8 @@ pub use messages::{
     EventsSnapshotFrame, FuturesSnapshotFrame, GameStatsDelta, GameStatsMessage, HeartbeatMessage,
     MarketPriceDelta, MarketPriceMessage, PlayDelta, PlayMessage, PlaysSnapshotCursor, PlaysSnapshotFrame,
     ResumeCompleteFrame, ResyncAckFrame, ResyncHintFrame, ResyncHintMessage, ScoreDelta, ScoreMessage,
-    SnapshotCompleteFrame, SnapshotErrorFrame, StreamErrorFrame, StreamMessage, StreamMeta, SubscribedFrame,
-    UnknownFrame, UnsubscribedFrame, UsageMessage, V1LineMessage,
+    SnapshotCompleteFrame, SnapshotErrorFrame, StreamErrorFrame, StreamMessage, StreamMeta, StreamResyncHint,
+    SubscribedFrame, UnknownFrame, UnsubscribedFrame, UsageMessage, V1LineMessage,
 };
 pub use multiplexed::{
     Channel, MultiplexedStream, MultiplexedStreamRequest, Subscription, SubscriptionParams,

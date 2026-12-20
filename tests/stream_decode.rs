@@ -289,7 +289,7 @@ async fn a_resync_hint_has_a_type_on_each_stream() {
     let hint = json!({
         "type": "resync_hint", "id": "nba-markets", "code": "history_tail_gap",
         "message": "history tail dropped rows (queue_overflow); send resync or fetch REST snapshot/delta to catch up",
-        "sequence": 812, "cursor": "8568710041",
+        "sequence": 812, "lower_bound": "8568710041",
     });
     let frame = hint.to_string();
     connection.send(frame.as_str());
@@ -315,7 +315,7 @@ async fn a_resync_hint_has_a_type_on_each_stream() {
         "data": {
             "code": "history_tail_gap", "reason": "queue_overflow",
             "message": "history tail dropped rows; fetch REST snapshot/delta to catch up",
-            "cursor": "8568710041",
+            "lower_bound": "8568710041",
         },
     });
     let frame = hint.to_string();

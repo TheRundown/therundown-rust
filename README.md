@@ -385,7 +385,7 @@ One message per price change, filtered by sport, event, market and sportsbook:
     stream.close().await;
 ```
 
-When the server may have missed some price updates, the markets stream sends a `StreamMessage::MarketsResyncHint` and the connection stays open. Load current prices over REST, or resume `client.markets().delta(...)` from your own checkpoint.
+When the server may have missed some price updates, this stream delivers a `StreamMessage::MarketsResyncHint` and stays open. Load the current prices over REST. To get every change you missed, read `client.markets().delta(...)` from your checkpoint (see [Catch up on every change](#catch-up-on-every-change)). This stream carries no cursor, so start your checkpoint from a REST events snapshot.
 
 ### Multiplexed stream
 
@@ -450,13 +450,26 @@ One connection that carries several subscriptions: `Channel::Markets`, `Channel:
 Good to know:
 
 - **Cancel safety.** `stream.next()` is cancel safe, so you can use it inside `tokio::select!` or `tokio::time::timeout` without losing a message. Dropping a `connect()` or `subscribe()` future cleans up automatically.
-- **Reconnects.** After a reconnect the stream sends every subscription again. A `Channel::Plays` subscription with `event_ids` resumes from the last play it delivered, so no play is lost. For prices, resume `client.markets().delta(...)` from your own checkpoint: the `delta_last_id` of the last delta page you fully applied, or of a `snapshot_complete` once you applied the whole snapshot (see [Polling for changes](#polling-for-changes)). Do not resume from `stream.last_delta_id()`: it is the newest position the stream has seen, not a record of what reached you.
-- **Missed updates.** When the server may have missed some price updates, a `Channel::Markets` or `Channel::Futures` subscription gets a `StreamMessage::ResyncHint` with its `id`, and the connection stays open. For current prices, call `stream.resync(&id)`; if the server refuses with `resync_cooldown`, load them over REST. For every change, resume `client.markets().delta(...)` from your checkpoint, as after a reconnect. `.on_gap(...)` reports a skipped `sub_sequence`, which is a different signal.
+- **Reconnects.** After a reconnect the stream sends every subscription again. A `Channel::Plays` subscription with `event_ids` resumes from the last play it delivered, so no play is lost. For prices, read `client.markets().delta(...)` from your checkpoint (see [Catch up on every change](#catch-up-on-every-change)).
+- **Missed updates.** When the server may have missed some price updates, a `Channel::Markets` or `Channel::Futures` subscription gets a `StreamMessage::ResyncHint` with its `id`, and the connection stays open. Call `stream.resync(&id)` for its current prices; if the server refuses with `resync_cooldown`, load them over REST. Either way you get the current prices, not the changes in between. To get those, read `client.markets().delta(...)` from your checkpoint. `.on_gap(...)` reports a skipped `sub_sequence`, which is a different signal.
 - **When a stream ends.** `stream.next().await` yields `Some(Err(..))` once when the stream cannot go on (an `ApiError` for a refused key or plan, `Error::StreamEnded` when the server says not to reconnect, `Error::Connection` when reconnect attempts run out, or `Error::StreamBufferOverflow`), then `None`. A lost connection is not an error: the stream reconnects and `next` keeps waiting.
 - **Slow consumers.** Messages wait in a buffer while your loop is busy. If more than 65,536 pile up (`.buffer(...)` changes the limit), the stream ends with `Error::StreamBufferOverflow`.
 - **Usage.** Pass `.usage_interval(Duration::from_secs(60))` to receive a usage message with your data point totals every 60 seconds.
 - **Closing.** `stream.close().await` ends the connection cleanly with close code 1000 and wakes any waiting `next()`. Dropping the stream closes it too. Both `Stream` and `MultiplexedStream` are `Send + Sync` and can be shared across tasks behind an `Arc`.
 - **Legacy V1.** `client.stream().v1()` opens the V1 stream for existing integrations.
+
+#### Catch up on every change
+
+A `resync_hint` carries no cursor. The `delta_last_id` on deltas, `resume_complete` and `server_draining` messages, and so `stream.last_delta_id()`, is only a recent position in the feed, and it can be past changes you never received. So keep your own checkpoint, a cursor up to which you have applied every change:
+
+- **To start:** the `meta.delta_last_id` of an events snapshot that reports `X-Data-Delay-Seconds: 0`, or on the multiplexed stream the `delta_last_id` of a `snapshot_complete` once you have applied the whole snapshot.
+- **After that:** the `meta.delta_last_id` of the last `client.markets().delta(...)` page you have fully applied. Read on while `meta.has_more` is true, and save each page's changes and its cursor together (see [Polling for changes](#polling-for-changes)).
+
+After a reconnect or a `resync_hint`, read `client.markets().delta(...)` from your checkpoint, with the same filters and visibility token as before. A page's cursor moves past rows that its filters leave out, so keep one checkpoint for each set of filters. Market-delta reads need a plan with zero data delay.
+
+Socket messages never move your checkpoint. Move it forward with regular delta reads, or the next catch-up has to read through every change since. Not every missed update gets its own hint, so if you need every change, also read from your checkpoint at a steady interval that fits your rate limit, not only when a hint arrives.
+
+If you need only the current prices, a fresh snapshot is enough: `resync` or `snapshot` on the multiplexed stream, or a REST snapshot. It does not include the changes in between. See [Catch up on every change](https://docs.therundown.io/api-reference/v2/websocket#catch-up-on-every-change) in the API docs.
 
 The [WebSocket guide](https://docs.therundown.io/guides/websocket-streaming) and the [WebSocket reference](https://docs.therundown.io/api-reference/v2/websocket) describe the protocol, channels and per-plan limits.
 
