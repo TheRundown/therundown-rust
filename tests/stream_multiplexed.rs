@@ -483,10 +483,15 @@ async fn a_resync_hint_is_not_a_gap() {
     let server = WsServer::start().await;
     let gapped = Arc::new(AtomicBool::new(false));
     let seen = gapped.clone();
-    let (stream, mut connection) =
-        open(&server, |request| request.on_gap(move |_| seen.store(true, Ordering::SeqCst))).await;
+    let (stream, mut connection) = open(&server, |request| {
+        request.on_gap(move |_| seen.store(true, Ordering::SeqCst))
+    })
+    .await;
     let (_made, _) = subscribed(&stream, &mut connection, Channel::Markets, params()).await;
-    let update = |n: i64| json!({ "type": "delta", "id": "markets-1", "sub_sequence": n }).to_string();
+    // A price change with an empty payload, so that it arrives as a market price delta.
+    let price = json!({ "meta": { "type": "market_price" }, "data": {} });
+    let update =
+        |n: i64| json!({ "type": "delta", "id": "markets-1", "sub_sequence": n, "data": price }).to_string();
 
     connection.send(update(1));
     connection.send(update(2));
