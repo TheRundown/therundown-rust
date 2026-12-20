@@ -106,6 +106,14 @@ fn rebuild(message: &StreamMessage) -> (&'static str, Value) {
             "resync_ack",
             json!({ "type": "resync_ack", "id": m.id, "message": m.message, "sequence": m.sequence }),
         ),
+        ResyncHint(m) => (
+            "resync_hint",
+            json!({
+                "type": "resync_hint", "id": m.id, "code": m.code, "message": m.message,
+                "sequence": m.sequence,
+            }),
+        ),
+        MarketsResyncHint(m) => ("resync_hint", envelope!(m)),
         ResumeComplete(m) => (
             "resume_complete",
             json!({
@@ -134,6 +142,22 @@ async fn every_captured_frame_keeps_its_values() {
     let subscribed = json!({ "type": "subscribed", "id": "a", "exclude_alternates_affiliate_ids": [19, 23] });
     frames.push(("subscribed", subscribed));
     frames.push(("error", json!({ "type": "error", "sequence": 7 })));
+    // A resync hint has two shapes: a frame of the multiplexed stream, and a message of the
+    // markets stream.
+    let hint = json!({
+        "type": "resync_hint", "id": "nba-markets", "code": "history_tail_gap",
+        "message": "history tail dropped rows (queue_overflow); send resync or fetch REST snapshot/delta to catch up",
+        "sequence": 812,
+    });
+    frames.push(("resync_hint", hint));
+    let hint = json!({
+        "meta": { "type": "resync_hint", "version": "v2", "timestamp": 1797440000 },
+        "data": {
+            "code": "history_tail_gap", "reason": "queue_overflow",
+            "message": "history tail dropped rows; fetch REST snapshot/delta to catch up",
+        },
+    });
+    frames.push(("resync_hint", hint));
 
     let (connection, stream) = open(true).await;
     for (kind, frame) in frames {
@@ -255,4 +279,66 @@ async fn parts_that_are_missing_or_numbers() {
     connection.send(r#"{"type":"snapshot_complete","delta_last_id":9007199254740993}"#);
     let (_, frame) = rebuild(&message(stream.next()).await);
     assert_eq!(frame["delta_last_id"], "9007199254740993");
+}
+
+#[tokio::test]
+async fn a_resync_hint_has_a_type_on_each_stream() {
+    let (connection, stream) = open(false).await;
+
+    // The multiplexed shape. A field this version does not know is tolerated.
+    let hint = json!({
+        "type": "resync_hint", "id": "nba-markets", "code": "history_tail_gap",
+        "message": "history tail dropped rows (queue_overflow); send resync or fetch REST snapshot/delta to catch up",
+        "sequence": 812, "cursor": "8568710041",
+    });
+    let frame = hint.to_string();
+    connection.send(frame.as_str());
+    let hint = message(stream.next()).await;
+    assert_eq!(hint.message_type(), "resync_hint");
+    assert_eq!(hint.subscription_id(), Some("nba-markets"));
+    assert_eq!(hint.raw(), frame);
+    match hint {
+        StreamMessage::ResyncHint(hint) => {
+            assert_eq!(hint.id, "nba-markets");
+            assert_eq!(hint.code, "history_tail_gap");
+            assert!(hint.message.starts_with("history tail dropped rows"));
+            assert_eq!(hint.sequence, 812);
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // The markets stream shape, with a field this version does not know.
+    let hint = json!({
+        "meta": {
+            "type": "resync_hint", "version": "v2", "timestamp": 1797440000, "timestamp_ms": 1797440000123_i64,
+        },
+        "data": {
+            "code": "history_tail_gap", "reason": "queue_overflow",
+            "message": "history tail dropped rows; fetch REST snapshot/delta to catch up",
+            "cursor": "8568710041",
+        },
+    });
+    let frame = hint.to_string();
+    connection.send(frame.as_str());
+    let hint = message(stream.next()).await;
+    assert_eq!(hint.message_type(), "resync_hint");
+    assert_eq!(hint.subscription_id(), None);
+    assert_eq!(hint.raw(), frame);
+    match hint {
+        StreamMessage::MarketsResyncHint(hint) => {
+            assert_eq!(hint.meta.type_, "resync_hint");
+            assert_eq!(hint.meta.timestamp, Some(1797440000));
+            assert_eq!(hint.data.code.as_deref(), Some("history_tail_gap"));
+            assert_eq!(hint.data.reason.as_deref(), Some("queue_overflow"));
+            assert!(hint.data.message.unwrap().starts_with("history tail dropped rows"));
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // A hint without a payload still decodes.
+    connection.send(r#"{"meta":{"type":"resync_hint"}}"#);
+    match message(stream.next()).await {
+        StreamMessage::MarketsResyncHint(hint) => assert_eq!(hint.data.code, None),
+        other => panic!("{other:?}"),
+    }
 }

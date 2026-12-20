@@ -363,9 +363,10 @@ impl MultiplexedStream {
         self.stream.state()
     }
 
-    /// The newest position in the market delta feed that the stream has seen, or `None` before
-    /// the first one. After a reconnect, pass it to `client.markets().delta` to fetch the price
-    /// changes you missed.
+    /// The newest market delta position the stream has seen on any message. It is not a record
+    /// of what reached you, so do not resume `client.markets().delta(...)` from it. Resume from
+    /// your own checkpoint: the `delta_last_id` of the last delta page you fully applied, or of a
+    /// `snapshot_complete` once you applied the whole snapshot. `None` before the first position.
     pub fn last_delta_id(&self) -> Option<String> {
         lock(&self.mux.registry).last_delta_id.clone()
     }

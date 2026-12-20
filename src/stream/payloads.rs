@@ -385,6 +385,23 @@ pub struct StreamHeartbeat {
     pub now: Option<String>,
 }
 
+/// The payload of a `resync_hint` message on the markets stream. The server may have missed some
+/// price updates. The connection stays open.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct StreamResyncHint {
+    /// A machine-readable code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// A machine-readable reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// What the server says about it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
 /// A legacy V1 line change. The frame's `meta.type` names the line family, such as `moneyline`,
 /// `spread_live` or `total_first_half_live`, and decides which price fields are present:
 /// `moneyline_*`, `point_spread_*` or `total_*`.

@@ -385,6 +385,8 @@ One message per price change, filtered by sport, event, market and sportsbook:
     stream.close().await;
 ```
 
+When the server may have missed some price updates, the markets stream sends a `StreamMessage::MarketsResyncHint` and the connection stays open. Load current prices over REST, or resume `client.markets().delta(...)` from your own checkpoint.
+
 ### Multiplexed stream
 
 One connection that carries several subscriptions: `Channel::Markets`, `Channel::Scores`, `Channel::Plays`, `Channel::Stats`, `Channel::Live` and `Channel::Futures`. Ask for a snapshot to receive the current state first, then live updates:
@@ -448,8 +450,8 @@ One connection that carries several subscriptions: `Channel::Markets`, `Channel:
 Good to know:
 
 - **Cancel safety.** `stream.next()` is cancel safe, so you can use it inside `tokio::select!` or `tokio::time::timeout` without losing a message. Dropping a `connect()` or `subscribe()` future cleans up automatically.
-- **Reconnects.** After a reconnect the stream sends every subscription again. A `Channel::Plays` subscription with `event_ids` resumes from the last play it delivered, so no play is lost. For prices, `stream.last_delta_id()` is the position to pass to `client.markets().delta(...)` to fetch what you missed.
-- **Gaps.** Pass `.on_gap(|gap| ...)` on the multiplexed stream request to learn when a subscription skipped updates, then call `stream.resync(&gap.id)`.
+- **Reconnects.** After a reconnect the stream sends every subscription again. A `Channel::Plays` subscription with `event_ids` resumes from the last play it delivered, so no play is lost. For prices, resume `client.markets().delta(...)` from your own checkpoint: the `delta_last_id` of the last delta page you fully applied, or of a `snapshot_complete` once you applied the whole snapshot (see [Polling for changes](#polling-for-changes)). Do not resume from `stream.last_delta_id()`: it is the newest position the stream has seen, not a record of what reached you.
+- **Missed updates.** When the server may have missed some price updates, a `Channel::Markets` or `Channel::Futures` subscription gets a `StreamMessage::ResyncHint` with its `id`, and the connection stays open. For current prices, call `stream.resync(&id)`; if the server refuses with `resync_cooldown`, load them over REST. For every change, resume `client.markets().delta(...)` from your checkpoint, as after a reconnect. `.on_gap(...)` reports a skipped `sub_sequence`, which is a different signal.
 - **When a stream ends.** `stream.next().await` yields `Some(Err(..))` once when the stream cannot go on (an `ApiError` for a refused key or plan, `Error::StreamEnded` when the server says not to reconnect, `Error::Connection` when reconnect attempts run out, or `Error::StreamBufferOverflow`), then `None`. A lost connection is not an error: the stream reconnects and `next` keeps waiting.
 - **Slow consumers.** Messages wait in a buffer while your loop is busy. If more than 65,536 pile up (`.buffer(...)` changes the limit), the stream ends with `Error::StreamBufferOverflow`.
 - **Usage.** Pass `.usage_interval(Duration::from_secs(60))` to receive a usage message with your data point totals every 60 seconds.

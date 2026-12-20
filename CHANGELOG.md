@@ -11,9 +11,11 @@ All notable changes to this crate are recorded in this file. The format follows 
 - `client.odds().sample` for the fixed `GET /api/v2/odds/sample` showcase (`OddsSampleResponse`, zero data points).
 - `client.v1().lines().moneyline(line_id)`, `spread` and `total` read a line's history page by page: they take `.limit()` and `.cursor()`, and the responses have `meta`. While `meta.has_more` is `Some(true)`, send the request again with `.cursor()` set to `meta.next_cursor`.
 - `AvailableMarket` has `book_count`: with `.include_counts(true)`, the number of sportsbooks that price the market, from `client.markets().available` and `available_by_date`.
+- `resync_hint` is now typed on both streams: `StreamMessage::ResyncHint` (`ResyncHintFrame`) on a multiplexed subscription and `StreamMessage::MarketsResyncHint` (`ResyncHintMessage`) on the markets stream. Before, it arrived as `StreamMessage::Unknown`. It means the server may have missed some price updates, and the connection stays open.
 
 ### Changed
 
+- The docs of `last_delta_id()` and of `delta_last_id` on deltas now say not to resume `client.markets().delta(...)` from them. Resume from your own checkpoint: the `delta_last_id` of the last delta page you fully applied, or of a `snapshot_complete` once you applied the whole snapshot.
 - The descriptions of `offset` say which way it counts: minutes behind UTC, so 300 for US Eastern standard time.
 - `meta` of `client.markets().history` has no `market_id`. The API never sent it.
 - Public odds, schedule and tournament events now use the shared `Score`, `Schedule` and `TeamNormalized` types. The shorter duplicate models (`PublicOddsScore`, `PublicOddsTeam`, `PublicScheduleUpcomingEventSchedule` and the other public copies) are gone, because those fields are in the OpenAPI description.
