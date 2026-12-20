@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 use tokio_tungstenite::tungstenite::Utf8Bytes;
@@ -85,6 +85,15 @@ pub enum StreamMessage {
     SnapshotError(SnapshotErrorFrame),
     /// The snapshot asked for with `resync` has been delivered.
     ResyncAck(ResyncAckFrame),
+    /// The server may have missed some price updates on a markets or futures subscription. The
+    /// connection stays open. Call `resync` for its current prices, or load them over REST if the
+    /// server refuses with `resync_cooldown`. To get every change, read `markets().delta(...)`
+    /// from your checkpoint. This is not a skipped `sub_sequence`, which `on_gap` reports.
+    ResyncHint(ResyncHintFrame),
+    /// The server may have missed some price updates, on the markets stream. The connection
+    /// stays open. Load the current prices over REST. To get every change, read
+    /// `markets().delta(...)` from your checkpoint; this stream carries no cursor.
+    MarketsResyncHint(ResyncHintMessage),
     /// A play replay has caught up.
     ResumeComplete(ResumeCompleteFrame),
     /// A price change on a subscription of the multiplexed stream.
@@ -177,6 +186,30 @@ envelope_message!(
     V1LineUpdate
 );
 
+/// The payload of a `resync_hint` message on the markets stream.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct StreamResyncHint {
+    /// A machine-readable code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// A machine-readable reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// What the server says about it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+envelope_message!(
+    /// The server may have missed some price updates, on the markets stream. The connection stays
+    /// open. Load the current prices over REST. To get every change, read `markets().delta(...)`
+    /// from your checkpoint; this stream carries no cursor.
+    ResyncHintMessage,
+    StreamResyncHint
+);
+
 /// An error the server reports on a stream.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -232,7 +265,9 @@ macro_rules! snapshot_frame {
             pub sequence: i64,
             /// The subscription's channel, such as `markets`.
             pub channel: String,
-            /// A position in the market delta feed taken before the snapshot was read.
+            /// A position in the market delta feed taken before the snapshot was read, the lowest
+            /// of the parts sent so far. A later part can lower it, so take your checkpoint from
+            /// `snapshot_complete`.
             pub delta_last_id: Option<String>,
             /// The filters the server applied.
             pub scope: Map<String, Value>,
@@ -304,7 +339,8 @@ pub struct SnapshotCompleteFrame {
     pub sequence: i64,
     /// The subscription's channel, such as `markets`.
     pub channel: String,
-    /// A position in the market delta feed taken before the snapshot was read.
+    /// The lowest position in the market delta feed taken before the snapshot was read. Once you
+    /// have applied the whole snapshot, it is a checkpoint for `markets().delta(...)`.
     pub delta_last_id: Option<String>,
     /// The server's note.
     pub message: Option<String>,
@@ -340,6 +376,24 @@ pub struct ResyncAckFrame {
     pub(crate) raw: Raw,
 }
 
+/// The server may have missed some price updates on a markets or futures subscription. The
+/// connection stays open. Call `resync` for its current prices, or load them over REST if the
+/// server refuses with `resync_cooldown`. To get every change, read `markets().delta(...)` from
+/// your checkpoint. This is not a skipped `sub_sequence`, which `on_gap` reports.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct ResyncHintFrame {
+    /// The subscription.
+    pub id: String,
+    /// A machine-readable code. Empty when the server sends none.
+    pub code: String,
+    /// What the server says about it. Empty when the server sends none.
+    pub message: String,
+    /// The connection-wide counter of the frame.
+    pub sequence: i64,
+    pub(crate) raw: Raw,
+}
+
 /// A play replay requested with `resume_plays` has caught up. Live plays follow.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -366,8 +420,11 @@ macro_rules! delta_frame {
             pub sequence: i64,
             /// A counter for this subscription that goes up by one per update, from 1.
             pub sub_sequence: i64,
-            /// A position in the market delta feed, for catching up over REST with
-            /// `client.markets().delta`.
+            /// A recent position in the market delta feed when this update was sent. It is not
+            /// this update's own position and can be past changes you have not received, so do
+            /// not resume `markets().delta(...)` from it: keep a checkpoint instead. On `score`,
+            /// `play` and `game_stats` deltas it is still a markets delta position, not a play or
+            /// stat cursor.
             pub delta_last_id: Option<String>,
             /// The `meta` object of the update.
             pub meta: StreamMeta,
@@ -468,6 +525,8 @@ raw_text!(
     SnapshotComplete(SnapshotCompleteFrame),
     SnapshotError(SnapshotErrorFrame),
     ResyncAck(ResyncAckFrame),
+    ResyncHint(ResyncHintFrame),
+    MarketsResyncHint(ResyncHintMessage),
     ResumeComplete(ResumeCompleteFrame),
     MarketPriceDelta(MarketPriceDelta),
     ScoreDelta(ScoreDelta),
@@ -497,6 +556,7 @@ impl StreamMessage {
             StreamMessage::SnapshotComplete(_) => "snapshot_complete",
             StreamMessage::SnapshotError(_) => "snapshot_error",
             StreamMessage::ResyncAck(_) => "resync_ack",
+            StreamMessage::ResyncHint(_) | StreamMessage::MarketsResyncHint(_) => "resync_hint",
             StreamMessage::ResumeComplete(_) => "resume_complete",
             StreamMessage::MarketPriceDelta(_)
             | StreamMessage::ScoreDelta(_)
@@ -519,6 +579,7 @@ impl StreamMessage {
             StreamMessage::SnapshotComplete(m) => &m.id,
             StreamMessage::SnapshotError(m) => &m.id,
             StreamMessage::ResyncAck(m) => &m.id,
+            StreamMessage::ResyncHint(m) => &m.id,
             StreamMessage::ResumeComplete(m) => &m.id,
             StreamMessage::MarketPriceDelta(m) => &m.id,
             StreamMessage::ScoreDelta(m) => &m.id,
@@ -688,6 +749,21 @@ fn build(head: &mut FrameHead, raw: Raw, v1: bool) -> Result<StreamMessage, serd
             sequence,
             raw,
         }),
+        "resync_hint" => {
+            // On the multiplexed stream the frame names its own type. On the markets stream the
+            // type is in `meta`.
+            if head.type_.as_deref().unwrap_or("").is_empty() {
+                StreamMessage::MarketsResyncHint(ResyncHintMessage::build(head, raw)?)
+            } else {
+                StreamMessage::ResyncHint(ResyncHintFrame {
+                    id,
+                    code: head.code.clone().unwrap_or_default(),
+                    message: head.message.clone().unwrap_or_default(),
+                    sequence,
+                    raw,
+                })
+            }
+        }
         "resume_complete" => StreamMessage::ResumeComplete(ResumeCompleteFrame {
             id,
             sequence,

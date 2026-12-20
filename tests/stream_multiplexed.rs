@@ -13,7 +13,8 @@ use support::server::Reply;
 use support::ws::{error, message, WsConn, WsServer};
 use support::{invalid, until, within};
 use therundown::stream::{
-    Channel, MultiplexedStream, MultiplexedStreamRequest, StreamState, Subscription, SubscriptionParams,
+    Channel, MultiplexedStream, MultiplexedStreamRequest, StreamMessage, StreamState, Subscription,
+    SubscriptionParams,
 };
 use therundown::{Error, Result};
 use tokio::sync::mpsc::unbounded_channel;
@@ -475,4 +476,54 @@ async fn tasks_can_share_a_stream() {
     let mut ids = stream.subscription_ids();
     ids.sort();
     assert_eq!((ids.len(), ids), (10, made));
+}
+
+#[tokio::test]
+async fn a_resync_hint_is_not_a_gap() {
+    let server = WsServer::start().await;
+    let gapped = Arc::new(AtomicBool::new(false));
+    let seen = gapped.clone();
+    let (stream, mut connection) = open(&server, |request| {
+        request.on_gap(move |_| seen.store(true, Ordering::SeqCst))
+    })
+    .await;
+    let (_made, _) = subscribed(&stream, &mut connection, Channel::Markets, params()).await;
+    assert_eq!(message(stream.next()).await.message_type(), "subscribed");
+    // A price change with an empty payload, so that it arrives as a market price delta.
+    let price = json!({ "meta": { "type": "market_price" }, "data": {} });
+    let update =
+        |n: i64| json!({ "type": "delta", "id": "markets-1", "sub_sequence": n, "data": price }).to_string();
+
+    connection.send(update(1));
+    connection.send(update(2));
+    // The hint carries a field this version does not know.
+    let hint = json!({
+        "type": "resync_hint", "id": "markets-1", "code": "history_tail_gap",
+        "message": "history tail dropped rows (queue_overflow); send resync or fetch REST snapshot/delta to catch up",
+        "sequence": 812, "lower_bound": "8568710041",
+    });
+    connection.send(hint.to_string());
+    connection.send(update(3));
+
+    for n in [1, 2] {
+        match message(stream.next()).await {
+            StreamMessage::MarketPriceDelta(delta) => assert_eq!(delta.sub_sequence, n),
+            other => panic!("{other:?}"),
+        }
+    }
+    match message(stream.next()).await {
+        StreamMessage::ResyncHint(hint) => {
+            assert_eq!(hint.id, "markets-1");
+            assert_eq!(hint.code, "history_tail_gap");
+            assert_eq!(hint.sequence, 812);
+        }
+        other => panic!("{other:?}"),
+    }
+    match message(stream.next()).await {
+        StreamMessage::MarketPriceDelta(delta) => assert_eq!(delta.sub_sequence, 3),
+        other => panic!("{other:?}"),
+    }
+    assert!(!gapped.load(Ordering::SeqCst));
+    // The stream does not ask for a snapshot by itself.
+    connection.expect_nothing().await;
 }
