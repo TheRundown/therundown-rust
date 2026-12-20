@@ -222,7 +222,8 @@ pub struct PlayUpdate {
     pub play_id: Option<i64>,
     /// Position of the play in the timeline. Use with `before_sequence` to page backwards or
     /// `after_sequence` to fetch newer plays. Key stored plays by `play_id`, because a confirmed
-    /// basket or goal can move to a higher `sequence`.
+    /// basket or goal can move to a higher `sequence`. A football play keeps its `sequence` when
+    /// it is confirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<i64>,
     /// Team the play belongs to. Omitted on plays without a team, such as the end of a period.
@@ -252,10 +253,14 @@ pub struct PlayUpdate {
     /// Points/runs/goals credited by this play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score_value: Option<i64>,
-    /// Away score after this play.
+    /// Away score after this play. Omitted on provisional college football plays. On a
+    /// provisional NFL play it is the game score when the play arrived, so a touchdown can show 6
+    /// points before the extra point is added.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score_away_after: Option<i64>,
-    /// Home score after this play.
+    /// Home score after this play. Omitted on provisional college football plays. On a
+    /// provisional NFL play it is the game score when the play arrived, so a touchdown can show 6
+    /// points before the extra point is added.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score_home_after: Option<i64>,
     /// Clock at the moment of the play. Football and basketball send the time left in the period,
@@ -277,9 +282,11 @@ pub struct PlayUpdate {
     /// NFL/NCAAF-only play details.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub football: Option<PlayFootball>,
-    /// Present and true while a basket or goal waits for confirmation. The confirmed play keeps
-    /// its `play_id` and omits this field, but it can move to a higher `sequence`. Update by
-    /// `play_id` rather than append a second copy.
+    /// `true` while a play waits for confirmation. In football that is most runs, passes,
+    /// kickoffs and punts. In basketball, hockey and soccer it is a basket or a goal. The
+    /// confirmed play keeps its `play_id` and omits this field, but a basketball, hockey or
+    /// soccer play can move to a higher `sequence`. Update by `play_id` rather than append a
+    /// second copy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provisional: Option<bool>,
     /// Canonical V2 event ID.

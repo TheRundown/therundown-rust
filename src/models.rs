@@ -587,13 +587,15 @@ pub struct PlayParticipant {
     pub position: Option<String>,
 }
 
-/// Reference to the most recent play, mirrored from the play-by-play timeline.
+/// Short form of the latest confirmed play. While a newer play is provisional, this still shows
+/// the play before it. It does not include the score after the play.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct LastPlayRef {
-    /// Game clock at the moment of the play, frozen thereafter. The live clock is `display_clock`
-    /// on `live_game_state`.
+    /// Clock when the play happened. It does not run with the game clock, but it can be
+    /// corrected, usually by a few seconds, when the play is confirmed. The live clock is
+    /// `display_clock` on `live_game_state`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_clock: Option<String>,
     /// Identifier of the play within the event.
@@ -1176,10 +1178,11 @@ pub struct PlayMlb {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PlayFootball {
-    /// Field position at the start of the play.
+    /// Field position at the start of the play, 0 to 100 from the home team's goal line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_yard_line: Option<i64>,
-    /// Field position at the end of the play.
+    /// Field position at the end of the play, 0 to 100 from the home team's goal line. Omitted
+    /// while the play is provisional.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_yard_line: Option<i64>,
     /// Yardage credited in the play statistics, when supplied.
@@ -1192,8 +1195,9 @@ pub struct PlayFootball {
     /// through 4. Omitted when missing or invalid.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_down: Option<i64>,
-    /// Distance to gain at the start of the football play, when supplied. Zero represents
-    /// goal-to-go. Omitted when missing, negative or outside the supported range.
+    /// Distance to gain at the start of the football play, when supplied. On goal-to-go this is
+    /// the distance to the goal line. Zero means there is no down, as on a kickoff or a timeout.
+    /// Omitted when missing, negative or outside the supported range.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_distance: Option<i64>,
     /// Source-provided starting down-and-distance label, such as 2nd & Goal. Omitted when absent
@@ -1212,7 +1216,8 @@ pub struct Play {
     pub play_id: Option<i64>,
     /// Position of the play in the timeline. Use with `before_sequence` to page backwards or
     /// `after_sequence` to fetch newer plays. Key stored plays by `play_id`, because a confirmed
-    /// basket or goal can move to a higher `sequence`.
+    /// basket or goal can move to a higher `sequence`. A football play keeps its `sequence` when
+    /// it is confirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<i64>,
     /// Team the play belongs to. Omitted on plays without a team, such as the end of a period.
@@ -1242,10 +1247,14 @@ pub struct Play {
     /// Points/runs/goals credited by this play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score_value: Option<i64>,
-    /// Away score after this play.
+    /// Away score after this play. Omitted on provisional college football plays. On a
+    /// provisional NFL play it is the game score when the play arrived, so a touchdown can show 6
+    /// points before the extra point is added.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score_away_after: Option<i64>,
-    /// Home score after this play.
+    /// Home score after this play. Omitted on provisional college football plays. On a
+    /// provisional NFL play it is the game score when the play arrived, so a touchdown can show 6
+    /// points before the extra point is added.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score_home_after: Option<i64>,
     /// Clock at the moment of the play. Football and basketball send the time left in the period,
@@ -1267,9 +1276,11 @@ pub struct Play {
     /// NFL/NCAAF-only play details.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub football: Option<PlayFootball>,
-    /// Present and true while a basket or goal waits for confirmation. The confirmed play keeps
-    /// its `play_id` and omits this field, but it can move to a higher `sequence`. Update by
-    /// `play_id` rather than append a second copy.
+    /// `true` while a play waits for confirmation. In football that is most runs, passes,
+    /// kickoffs and punts. In basketball, hockey and soccer it is a basket or a goal. The
+    /// confirmed play keeps its `play_id` and omits this field, but a basketball, hockey or
+    /// soccer play can move to a higher `sequence`. Update by `play_id` rather than append a
+    /// second copy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provisional: Option<bool>,
 }
