@@ -519,6 +519,57 @@ async fn only_replays_under_way_count() {
 }
 
 #[tokio::test]
+async fn a_replay_counts_as_failed_however_the_connection_ends() {
+    let server = WsServer::start().await;
+    // The attempt after the first end with no reason is refused.
+    server.refuse(|n, _| (n == 4).then(|| Reply::status(503)));
+    let (sender, mut failures) = unbounded_channel();
+    let (stream, mut connection) = open(&server, move |request| {
+        request.on_resume_failed(move |failure| {
+            let _ = sender.send(failure);
+        })
+    })
+    .await;
+    let filters = params().resume_plays([("e1", 5)]);
+    let (_, sent) = subscribed(&stream, &mut connection, Channel::Plays, filters).await;
+    let mut resumed = sent.clone();
+    resumed["params"] = json!({ "resume": { "plays": { "e1": 7 } } });
+    // Closes the server plans do not count.
+    connection.close(1000, "max_lifetime:reconnect_normally");
+    let mut next = server.next().await;
+    assert_eq!(next.expect().await, sent);
+    next.close(1001, "server_draining");
+    let mut next = server.next().await;
+    assert_eq!(next.expect().await, sent);
+    // A connection that ends with no reason counts, because the reason can be lost. The attempt
+    // after it is refused, and that does not count a second time.
+    next.drop_connection();
+    let mut next = server.next().await;
+    assert_eq!(next.expect().await, sent);
+    // A replayed play is progress, so the count starts again from the new position.
+    next.send(play(&sent, "e1", 7));
+    next.drop_connection();
+    let mut next = server.next().await;
+    assert_eq!(next.expect().await, resumed);
+    next.drop_connection();
+    let mut next = server.next().await;
+    assert_eq!(next.expect().await, resumed);
+    assert!(failures.try_recv().is_err(), "reported too early");
+    // A second end in a row with no progress gives the replay up.
+    next.drop_connection();
+    let mut next = server.next().await;
+    let mut want = sent.clone();
+    want["params"] = json!({ "event_ids": ["e1"] });
+    assert_eq!(next.expect().await, want);
+    next.send(accepted(&sent));
+    let failure = within(failures.recv()).await.unwrap();
+    let cursors = HashMap::from([("e1".to_string(), 7)]);
+    assert_eq!((failure.id, failure.cursors), (id(&sent), cursors));
+    // Seven connections and the refused attempt.
+    assert_eq!(server.request_count(), 8);
+}
+
+#[tokio::test]
 async fn a_gap_is_reported_and_can_be_repaired_at_once() {
     let server = WsServer::start().await;
     let (sender, mut gaps) = unbounded_channel();
