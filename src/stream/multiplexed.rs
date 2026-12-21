@@ -991,6 +991,8 @@ mod tests {
                 answer: None,
                 last_sub_sequence: 9,
                 play_cursors: ids(known).map(|id| (id, 7)).collect(),
+                resuming: None,
+                resume_failures: 0,
             };
             let frame: Value = serde_json::from_str(&registration.subscribe_frame()).unwrap();
             assert_eq!(frame["params"], want, "{channel} {events} {known}");
