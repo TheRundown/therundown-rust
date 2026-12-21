@@ -355,6 +355,15 @@ impl Runner {
                 Instant::now(),
                 fastrand::f64(),
             );
+            if next.is_ok() {
+                if let Some(mux) = &self.shared.mux {
+                    mux.disconnected(&reason);
+                }
+                // A callback that ran for the close can have ended the stream.
+                if self.shared.status().phase == StreamState::Closed {
+                    return;
+                }
+            }
             if let Some(on_close) = &options.on_close {
                 on_close(StreamCloseInfo {
                     code,

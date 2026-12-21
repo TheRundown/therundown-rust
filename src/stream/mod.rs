@@ -50,6 +50,7 @@ mod messages;
 mod multiplexed;
 pub mod payloads;
 
+use std::collections::HashMap;
 use std::fmt;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -137,9 +138,21 @@ pub struct StreamGap {
     pub received: i64,
 }
 
+/// A plays subscription of the multiplexed stream whose missed plays the server could not
+/// replay. The `on_resume_failed` callback receives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ResumeFailure {
+    /// The subscription.
+    pub id: String,
+    /// The last play sequence per event that the replay started from.
+    pub cursors: HashMap<String, i64>,
+}
+
 type OpenCallback = Arc<dyn Fn(bool) + Send + Sync>;
 type CloseCallback = Arc<dyn Fn(StreamCloseInfo) + Send + Sync>;
 type GapCallback = Arc<dyn Fn(StreamGap) + Send + Sync>;
+type ResumeFailedCallback = Arc<dyn Fn(ResumeFailure) + Send + Sync>;
 
 /// Everything a stream request can set.
 #[derive(Clone)]
@@ -160,6 +173,7 @@ pub(crate) struct StreamOptions {
     pub(crate) on_open: Option<OpenCallback>,
     pub(crate) on_close: Option<CloseCallback>,
     pub(crate) on_gap: Option<GapCallback>,
+    pub(crate) on_resume_failed: Option<ResumeFailedCallback>,
     /// The first setting that was not valid. `connect` reports it.
     pub(crate) invalid: Option<String>,
 }
@@ -181,6 +195,7 @@ impl Default for StreamOptions {
             on_open: None,
             on_close: None,
             on_gap: None,
+            on_resume_failed: None,
             invalid: None,
         }
     }

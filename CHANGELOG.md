@@ -6,6 +6,7 @@ All notable changes to this crate are recorded in this file. The format follows 
 
 ### Added
 
+- `MultiplexedStreamRequest::on_resume_failed` and `ResumeFailure`: the multiplexed stream tells you when it gave up on replaying the plays a plays subscription missed, with the subscription's id and the positions the replay started from.
 - `client.odds().dislocations`, `client.odds().dislocations_for_event` and `client.odds().dislocations_by_date` for the cross-venue dislocations endpoints, with `VenueType` and `DislocationSort` parameter enums and `DislocationRow` / `DislocationsResponse` models.
 - `client.markets().history(event_id)` takes a `cursor`, and its `.items()` reads an event's whole price history page by page.
 - `client.odds().sample` for the fixed `GET /api/v2/odds/sample` showcase (`OddsSampleResponse`, zero data points).
@@ -21,6 +22,11 @@ All notable changes to this crate are recorded in this file. The format follows 
 - Public odds, schedule and tournament events now use the shared `Score`, `Schedule` and `TeamNormalized` types. The shorter duplicate models (`PublicOddsScore`, `PublicOddsTeam`, `PublicScheduleUpcomingEventSchedule` and the other public copies) are gone, because those fields are in the OpenAPI description.
 - The `Debug` form of `ResponseMeta` counts the response headers instead of printing them, so an error that `main` returns prints in about 430 characters instead of 1,500. `headers()` still returns them.
 - The API description is the published one at docs `c18eb57`. About 100 descriptions change. Among them: responses that use no data points have no `X-Datapoints` header, and a V1 line history page can hold fewer rows than the limit and still have more.
+
+### Fixed
+
+- When the server cannot replay the plays a plays subscription missed, it closes the stream with `resume_failed:reconnect_and_retry`. The stream asked for the same replay on every reconnect, without end, and each time it sent the other subscriptions again, whose snapshots cost their data points again. It now gives up after two such closes in a row, subscribes again without `resume`, with the events in `event_ids`, and calls the `on_resume_failed` callback.
+- A plays subscription made with `resume_plays` and no `event_ids` asked for the positions you passed on every reconnect, so plays came again. It now resumes from the last play it delivered.
 
 ## 1.0.0 - 2026-12-06
 
