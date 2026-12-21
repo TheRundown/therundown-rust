@@ -321,8 +321,9 @@ impl MultiplexedStreamRequest {
     /// Sets a function to call when the server could not replay the plays that a plays
     /// subscription missed: twice in a row it closed the stream with
     /// `resume_failed:reconnect_and_retry` before the subscription's `resume_complete`. The
-    /// stream then subscribes it again without `resume`, with its events in `event_ids`, so plays
-    /// after `cursors` may be missing. Read them as
+    /// stream then subscribes it again without `resume`, with its events in `event_ids`, and calls
+    /// the function once that subscribe's `subscribed` arrives. Plays after `cursors` may be
+    /// missing: read them then, as
     /// <https://docs.therundown.io/api-reference/v2/websocket#when-a-plays-resume-fails>
     /// describes. The function runs on the stream's own task, so it must not block.
     pub fn on_resume_failed(mut self, callback: impl Fn(ResumeFailure) + Send + Sync + 'static) -> Self {
@@ -359,7 +360,8 @@ stream_options!(MultiplexedStreamRequest);
 ///
 /// After a reconnect the stream subscribes again by itself. A plays subscription resumes from the
 /// last play it delivered for each of its events. When the server cannot replay the plays it
-/// missed, the stream gives up on that replay and calls the `on_resume_failed` callback.
+/// missed, the stream gives up on that replay and calls the `on_resume_failed` callback once the
+/// subscription is live again.
 ///
 /// Every method takes `&self`, so the stream can be shared between tasks behind an `Arc`. It
 /// is also a [`futures` stream](futures_util::Stream) of `Result<StreamMessage>`.
@@ -517,6 +519,8 @@ struct Registration {
     resuming: Option<HashMap<String, i64>>,
     /// `resume_failed` closes in a row while a replay of this subscription was under way.
     resume_failures: u32,
+    /// A replay given up on, reported when the subscription is live again.
+    failure: Option<ResumeFailure>,
 }
 
 /// The positions of the `resume` in subscription parameters, if they have one.
@@ -709,6 +713,7 @@ impl Mux {
                 play_cursors: HashMap::new(),
                 resuming: None,
                 resume_failures: 0,
+                failure: None,
             };
             let outbox = registry.outbox.as_ref().ok_or(Error::StreamClosed)?;
             // Between connections this fails, and the next one sends the subscribe.
@@ -774,31 +779,25 @@ impl Mux {
     }
 
     /// Counts a failed replay against every plays subscription whose replay was under way, since
-    /// the close names none, and gives up on a replay that failed too often.
+    /// the close names none, and gives up on a replay that failed too often. The failure is
+    /// reported once the subscription is live again, so that a catch-up from REST misses nothing
+    /// that the new subscription does not deliver.
     pub(crate) fn disconnected(&self, reason: &str) {
         if !reason.starts_with("resume_failed") {
             return;
         }
-        let mut failures = Vec::new();
-        {
-            let mut registry = lock(&self.registry);
-            for registration in &mut registry.subscriptions {
-                let Some(cursors) = registration.resuming.clone() else {
-                    continue;
-                };
-                registration.resume_failures += 1;
-                if registration.resume_failures >= MAX_RESUME_FAILURES {
-                    failures.push(ResumeFailure {
-                        id: registration.id.clone(),
-                        cursors,
-                    });
-                    registration.give_up_resume();
-                }
-            }
-        }
-        if let Some(on_resume_failed) = &self.on_resume_failed {
-            for failure in failures {
-                on_resume_failed(failure);
+        let mut registry = lock(&self.registry);
+        for registration in &mut registry.subscriptions {
+            let Some(cursors) = registration.resuming.clone() else {
+                continue;
+            };
+            registration.resume_failures += 1;
+            if registration.resume_failures >= MAX_RESUME_FAILURES {
+                registration.give_up_resume();
+                registration.failure = Some(ResumeFailure {
+                    id: registration.id.clone(),
+                    cursors,
+                });
             }
         }
     }
@@ -807,6 +806,7 @@ impl Mux {
     /// caller does.
     pub(crate) fn frame(&self, head: &FrameHead, message: &StreamMessage) {
         let mut gap = None;
+        let mut failure = None;
         {
             let mut registry = lock(&self.registry);
             if let Some(id) = head.delta_last_id() {
@@ -837,6 +837,7 @@ impl Mux {
                     if let Some(registration) = registry.get(id) {
                         registration.last_sub_sequence = 0;
                         registration.answer(Ok(()));
+                        failure = registration.failure.take();
                     }
                 }
                 "error" | "unsubscribed" => {
@@ -873,6 +874,9 @@ impl Mux {
         }
         if let (Some(gap), Some(on_gap)) = (gap, &self.on_gap) {
             on_gap(gap);
+        }
+        if let (Some(failure), Some(on_resume_failed)) = (failure, &self.on_resume_failed) {
+            on_resume_failed(failure);
         }
     }
 
@@ -993,6 +997,7 @@ mod tests {
                 play_cursors: ids(known).map(|id| (id, 7)).collect(),
                 resuming: None,
                 resume_failures: 0,
+                failure: None,
             };
             let frame: Value = serde_json::from_str(&registration.subscribe_frame()).unwrap();
             assert_eq!(frame["params"], want, "{channel} {events} {known}");

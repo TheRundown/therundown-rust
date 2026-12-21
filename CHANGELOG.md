@@ -6,7 +6,7 @@ All notable changes to this crate are recorded in this file. The format follows 
 
 ### Added
 
-- `MultiplexedStreamRequest::on_resume_failed` and `ResumeFailure`: the multiplexed stream tells you when it gave up on replaying the plays a plays subscription missed, with the subscription's id and the positions the replay started from.
+- `MultiplexedStreamRequest::on_resume_failed` and `ResumeFailure`: the multiplexed stream tells you when it gave up on replaying the plays a plays subscription missed, with the subscription's id and the positions the replay started from. The callback runs once the subscription is live again, so a catch-up from REST can start then.
 - `client.odds().dislocations`, `client.odds().dislocations_for_event` and `client.odds().dislocations_by_date` for the cross-venue dislocations endpoints, with `VenueType` and `DislocationSort` parameter enums and `DislocationRow` / `DislocationsResponse` models.
 - `client.markets().history(event_id)` takes a `cursor`, and its `.items()` reads an event's whole price history page by page.
 - `client.odds().sample` for the fixed `GET /api/v2/odds/sample` showcase (`OddsSampleResponse`, zero data points).
