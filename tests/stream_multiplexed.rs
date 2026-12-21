@@ -3,6 +3,7 @@
 
 mod support;
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -64,6 +65,19 @@ async fn subscribed(
 
 fn unsubscribe(id: &str) -> Value {
     json!({ "action": "unsubscribe", "id": id })
+}
+
+const FAILED: &str = "resume_failed:reconnect_and_retry";
+
+/// A play delta of a subscription, by the frame that subscribed it.
+fn play(sent: &Value, event: &str, sequence: i64) -> String {
+    let play = json!({ "meta": { "type": "play" }, "data": { "event_id": event, "sequence": sequence } });
+    json!({ "type": "delta", "id": sent["id"], "data": play }).to_string()
+}
+
+/// The id of a subscription, by the frame that subscribed it.
+fn id(sent: &Value) -> String {
+    sent["id"].as_str().unwrap().to_string()
 }
 
 #[tokio::test]
@@ -333,6 +347,151 @@ async fn plays_resume_after_the_last_one_delivered() {
         resumed["params"],
         json!({ "event_ids": ["ev1", "ev2"], "resume": { "plays": plays } })
     );
+}
+
+#[tokio::test]
+async fn a_resume_without_events_resumes_from_its_own_plays() {
+    let server = WsServer::start().await;
+    let (stream, mut connection) = open(&server, |request| request).await;
+    let filters = params().resume_plays([("e1", 5)]);
+    let (_, sent) = subscribed(&stream, &mut connection, Channel::Plays, filters).await;
+    let complete = json!({ "type": "resume_complete", "id": sent["id"], "cursors": { "e1": 9 } });
+    connection.send(complete.to_string());
+    connection.send(play(&sent, "e1", 10));
+    connection.drop_connection();
+    let resumed = server.next().await.expect().await;
+    assert_eq!(resumed["params"], json!({ "resume": { "plays": { "e1": 10 } } }));
+}
+
+#[tokio::test]
+async fn a_replay_the_server_cannot_send_is_given_up_after_two_tries() {
+    let server = WsServer::start().await;
+    let (sender, mut failures) = unbounded_channel();
+    // Every connection counts as healthy, which starts the backoff again. The failures still count.
+    let (stream, mut connection) = open(&server, move |request| {
+        let request = request.reconnect_stable_after(Duration::ZERO);
+        request.on_resume_failed(move |failure| {
+            let _ = sender.send(failure);
+        })
+    })
+    .await;
+    let snapshot = params().snapshot(true);
+    let (_, markets) = subscribed(&stream, &mut connection, Channel::Markets, snapshot).await;
+    let filters = params().event_ids(["e1"]).snapshot(true);
+    let (_, plays) = subscribed(&stream, &mut connection, Channel::Plays, filters).await;
+    connection.send(play(&plays, "e1", 12));
+    connection.drop_connection();
+    let mut resumed = plays.clone();
+    resumed["params"] = json!({ "event_ids": ["e1"], "resume": { "plays": { "e1": 12 } } });
+    // After two failures it subscribes as at first, and a later reconnect asks for no replay.
+    for want in [&resumed, &resumed, &plays, &plays] {
+        let mut next = server.next().await;
+        // The other subscriptions come back each time.
+        assert_eq!(next.expect().await, markets);
+        assert_eq!(next.expect().await, *want);
+        if want == &resumed {
+            next.close(1000, FAILED);
+        } else {
+            next.drop_connection();
+        }
+    }
+    let _last = server.next().await;
+    let got: Vec<_> = std::iter::from_fn(|| failures.try_recv().ok())
+        .map(|failure| (failure.id, failure.cursors))
+        .collect();
+    assert_eq!(got, vec![(id(&plays), HashMap::from([("e1".to_string(), 12)]))]);
+}
+
+#[tokio::test]
+async fn a_resume_you_passed_is_given_up_the_same_way() {
+    let server = WsServer::start().await;
+    let (sender, mut failures) = unbounded_channel();
+    let (stream, mut connection) = open(&server, move |request| {
+        request.on_resume_failed(move |failure| {
+            let _ = sender.send(failure);
+        })
+    })
+    .await;
+    let filters = params().limit(50).resume_plays([("e1", 5), ("e2", 9)]);
+    let (_, sent) = subscribed(&stream, &mut connection, Channel::Plays, filters).await;
+    connection.close(1000, FAILED);
+    let mut second = server.next().await;
+    assert_eq!(second.expect().await, sent);
+    second.close(1000, FAILED);
+    // Its events stay the filter.
+    let mut want = sent.clone();
+    want["params"] = json!({ "limit": 50, "event_ids": ["e1", "e2"] });
+    assert_eq!(server.next().await.expect().await, want);
+    let got: Vec<_> = std::iter::from_fn(|| failures.try_recv().ok())
+        .map(|failure| (failure.id, failure.cursors))
+        .collect();
+    let cursors = HashMap::from([("e1".to_string(), 5), ("e2".to_string(), 9)]);
+    assert_eq!(got, vec![(id(&sent), cursors)]);
+}
+
+#[tokio::test]
+async fn only_replays_under_way_count() {
+    let server = WsServer::start().await;
+    let (sender, mut failures) = unbounded_channel();
+    // Every connection counts as healthy, as one open for more than five seconds does.
+    let (stream, mut connection) = open(&server, move |request| {
+        let request = request.reconnect_stable_after(Duration::ZERO);
+        request.on_resume_failed(move |failure| {
+            let _ = sender.send(failure);
+        })
+    })
+    .await;
+    let (_, a) = subscribed(
+        &stream,
+        &mut connection,
+        Channel::Plays,
+        params().event_ids(["e1"]),
+    )
+    .await;
+    let (_, b) = subscribed(
+        &stream,
+        &mut connection,
+        Channel::Plays,
+        params().event_ids(["e2"]),
+    )
+    .await;
+    connection.send(play(&a, "e1", 3));
+    connection.send(play(&b, "e2", 4));
+    connection.drop_connection();
+    let resume = |sent: &Value, plays: Value| {
+        let mut resumed = sent.clone();
+        resumed["params"]["resume"] = json!({ "plays": plays });
+        resumed
+    };
+    let (a_resumes, b_resumes) = (resume(&a, json!({ "e1": 3 })), resume(&b, json!({ "e2": 4 })));
+    // What the stream sends on each connection, and whose replay completes before the failure.
+    let rounds = [
+        (&a_resumes, &b_resumes, None),
+        (&a_resumes, &b_resumes, Some(&a)),
+        // b failed twice in a row and is given up; a failed once since its replay completed.
+        (&a_resumes, &b, None),
+        (&a_resumes, &b, None),
+        // a has now failed twice in a row too.
+        (&a, &b, None),
+    ];
+    for (want_a, want_b, completed) in rounds {
+        let mut next = server.next().await;
+        assert_eq!(next.expect().await, *want_a);
+        assert_eq!(next.expect().await, *want_b);
+        if let Some(sent) = completed {
+            next.send(json!({ "type": "resume_complete", "id": sent["id"], "cursors": {} }).to_string());
+        }
+        next.close(1000, FAILED);
+    }
+    let _last = server.next().await;
+    let got: Vec<_> = std::iter::from_fn(|| failures.try_recv().ok())
+        .map(|failure| (failure.id, failure.cursors))
+        .collect();
+    let want = vec![
+        (id(&b), HashMap::from([("e2".to_string(), 4)])),
+        (id(&a), HashMap::from([("e1".to_string(), 3)])),
+    ];
+    assert_eq!(got, want);
 }
 
 #[tokio::test]

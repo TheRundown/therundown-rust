@@ -16,11 +16,16 @@ use crate::error::{Error, Result, StreamActionError};
 use crate::query::{csv, Query};
 use crate::stream::connection::{lock, Outbox};
 use crate::stream::messages::{FrameHead, StreamMessage};
-use crate::stream::{GapCallback, Stream, StreamGap, StreamOptions, StreamState};
+use crate::stream::{
+    GapCallback, ResumeFailedCallback, ResumeFailure, Stream, StreamGap, StreamOptions, StreamState,
+};
 use crate::transport::human;
 
 /// The most events a play subscription can resume in one request.
 const MAX_RESUME_EVENTS: usize = 256;
+
+/// A replay that the server fails this many times in a row is given up.
+const MAX_RESUME_FAILURES: u32 = 2;
 
 /// A channel of the multiplexed stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -208,10 +213,12 @@ impl SubscriptionParams {
         self.set("after_sequence", json!(value))
     }
 
-    /// Replays the plays missed since a known position, without loss: for each event ID, the
-    /// last play sequence you processed. Channel: plays. It cannot be combined with
-    /// `snapshot`, `before_sequence` or `after_sequence`. After a reconnect the stream fills
-    /// this in by itself.
+    /// Replays the plays missed since a known position: for each event ID, the last play
+    /// sequence you processed. Channel: plays. It cannot be combined with `snapshot`,
+    /// `before_sequence` or `after_sequence`. Without `event_ids`, these events are the
+    /// subscription's events. After a reconnect the stream fills this in by itself, and it gives
+    /// up on a replay that the server cannot send: see
+    /// [`MultiplexedStreamRequest::on_resume_failed`].
     pub fn resume_plays<S: Into<String>>(self, value: impl IntoIterator<Item = (S, i64)>) -> Self {
         let plays: Map<String, Value> = value
             .into_iter()
@@ -311,6 +318,18 @@ impl MultiplexedStreamRequest {
         self
     }
 
+    /// Sets a function to call when the server could not replay the plays that a plays
+    /// subscription missed: twice in a row it closed the stream with
+    /// `resume_failed:reconnect_and_retry` before the subscription's `resume_complete`. The
+    /// stream then subscribes it again without `resume`, with its events in `event_ids`, so plays
+    /// after `cursors` may be missing. Read them as
+    /// <https://docs.therundown.io/api-reference/v2/websocket#when-a-plays-resume-fails>
+    /// describes. The function runs on the stream's own task, so it must not block.
+    pub fn on_resume_failed(mut self, callback: impl Fn(ResumeFailure) + Send + Sync + 'static) -> Self {
+        self.options.on_resume_failed = Some(Arc::new(callback));
+        self
+    }
+
     /// Opens the stream. It returns once the stream is connected. See
     /// [`MarketsStreamRequest::connect`](crate::stream::MarketsStreamRequest::connect) for the
     /// errors.
@@ -318,6 +337,7 @@ impl MultiplexedStreamRequest {
         let mux = Arc::new(Mux {
             subscribe_timeout: self.options.subscribe_timeout,
             on_gap: self.options.on_gap.clone(),
+            on_resume_failed: self.options.on_resume_failed.clone(),
             registry: Mutex::new(Registry {
                 subscriptions: Vec::new(),
                 next_id: 1,
@@ -337,8 +357,9 @@ stream_options!(MultiplexedStreamRequest);
 /// The multiplexed stream (`/api/v2/ws`): several subscriptions over one connection, with
 /// snapshots. Open it with `client.stream().multiplexed().connect()`.
 ///
-/// After a reconnect the stream subscribes again by itself. A plays subscription with
-/// `event_ids` resumes from the last play it delivered, so no play is lost.
+/// After a reconnect the stream subscribes again by itself. A plays subscription resumes from the
+/// last play it delivered for each of its events. When the server cannot replay the plays it
+/// missed, the stream gives up on that replay and calls the `on_resume_failed` callback.
 ///
 /// Every method takes `&self`, so the stream can be shared between tasks behind an `Arc`. It
 /// is also a [`futures` stream](futures_util::Stream) of `Result<StreamMessage>`.
@@ -492,6 +513,17 @@ struct Registration {
     last_sub_sequence: i64,
     /// The last play sequence seen per event, for replay after a reconnect.
     play_cursors: HashMap<String, i64>,
+    /// The positions of the replay asked for on this connection, until its `resume_complete`.
+    resuming: Option<HashMap<String, i64>>,
+    /// `resume_failed` closes in a row while a replay of this subscription was under way.
+    resume_failures: u32,
+}
+
+/// The positions of the `resume` in subscription parameters, if they have one.
+fn resume_positions(params: &Map<String, Value>) -> Option<HashMap<String, i64>> {
+    let plays = params.get("resume")?.get("plays")?.as_object()?;
+    let position = |(event, sequence): (&String, &Value)| Some((event.clone(), sequence.as_i64()?));
+    Some(plays.iter().filter_map(position).collect())
 }
 
 impl Registration {
@@ -510,17 +542,48 @@ impl Registration {
         }
     }
 
-    /// The last play of every event, for a plays subscription that knows them all.
+    /// The last play of every event, for a plays subscription that knows them all. Without
+    /// `event_ids`, the events of the caller's `resume` are the subscription's.
     fn positions(&self) -> Option<Map<String, Value>> {
-        let events = self.params.wire.get("event_ids")?.as_array()?;
-        if self.channel != Channel::Plays || events.len() > MAX_RESUME_EVENTS {
+        if self.channel != Channel::Plays {
             return None;
         }
-        let position = |event: &Value| {
-            let event = event.as_str()?;
-            Some((event.to_string(), json!(self.play_cursors.get(event)?)))
+        let events: Vec<String> = match self.params.wire.get("event_ids") {
+            Some(events) => events
+                .as_array()?
+                .iter()
+                .map(|event| event.as_str().map(str::to_string))
+                .collect::<Option<Vec<String>>>()?,
+            None => resume_positions(&self.params.wire)?.into_keys().collect(),
         };
-        events.iter().map(position).collect()
+        if events.is_empty() || events.len() > MAX_RESUME_EVENTS {
+            return None;
+        }
+        let position = |event: String| {
+            let sequence = *self.play_cursors.get(&event)?;
+            Some((event, json!(sequence)))
+        };
+        events.into_iter().map(position).collect()
+    }
+
+    /// Stops asking for a replay. A `resume` from the caller goes, and its events stay the
+    /// filter. The positions go too, so that a later reconnect does not ask for the same replay.
+    fn give_up_resume(&mut self) {
+        if let Some(resume) = self.params.wire.remove("resume") {
+            let events: Vec<Value> = resume
+                .get("plays")
+                .and_then(Value::as_object)
+                .map(|plays| plays.keys().map(|event| json!(event)).collect::<Vec<Value>>())
+                .unwrap_or_default();
+            if !self.params.wire.contains_key("event_ids") && !events.is_empty() {
+                self.params
+                    .wire
+                    .insert("event_ids".to_string(), Value::Array(events));
+            }
+        }
+        self.play_cursors.clear();
+        self.resuming = None;
+        self.resume_failures = 0;
     }
 
     /// The subscribe frame for this subscription. A plays subscription resumes from the last
@@ -533,6 +596,11 @@ impl Registration {
             }
             params.insert("resume".to_string(), json!({ "plays": plays }));
         }
+        self.resuming = if self.channel == Channel::Plays {
+            resume_positions(&params)
+        } else {
+            None
+        };
         self.last_sub_sequence = 0;
         json!({ "action": "subscribe", "id": self.id, "channel": self.channel.as_str(), "params": params })
             .to_string()
@@ -583,6 +651,7 @@ impl Registry {
 pub(crate) struct Mux {
     subscribe_timeout: Duration,
     on_gap: Option<GapCallback>,
+    on_resume_failed: Option<ResumeFailedCallback>,
     registry: Mutex<Registry>,
 }
 
@@ -638,6 +707,8 @@ impl Mux {
                 answer: Some(answer),
                 last_sub_sequence: 0,
                 play_cursors: HashMap::new(),
+                resuming: None,
+                resume_failures: 0,
             };
             let outbox = registry.outbox.as_ref().ok_or(Error::StreamClosed)?;
             // Between connections this fails, and the next one sends the subscribe.
@@ -702,6 +773,36 @@ impl Mux {
         }
     }
 
+    /// Counts a failed replay against every plays subscription whose replay was under way, since
+    /// the close names none, and gives up on a replay that failed too often.
+    pub(crate) fn disconnected(&self, reason: &str) {
+        if !reason.starts_with("resume_failed") {
+            return;
+        }
+        let mut failures = Vec::new();
+        {
+            let mut registry = lock(&self.registry);
+            for registration in &mut registry.subscriptions {
+                let Some(cursors) = registration.resuming.clone() else {
+                    continue;
+                };
+                registration.resume_failures += 1;
+                if registration.resume_failures >= MAX_RESUME_FAILURES {
+                    failures.push(ResumeFailure {
+                        id: registration.id.clone(),
+                        cursors,
+                    });
+                    registration.give_up_resume();
+                }
+            }
+        }
+        if let Some(on_resume_failed) = &self.on_resume_failed {
+            for failure in failures {
+                on_resume_failed(failure);
+            }
+        }
+    }
+
     /// Follows the subscriptions through the frames the server sends. It sees each one before the
     /// caller does.
     pub(crate) fn frame(&self, head: &FrameHead, message: &StreamMessage) {
@@ -757,9 +858,13 @@ impl Mux {
                     }
                 }
                 "resume_complete" => {
-                    if let (Some(registration), Some(cursors)) = (registry.get(id), &head.cursors) {
-                        for (event, sequence) in cursors {
-                            registration.advance(event, *sequence);
+                    if let Some(registration) = registry.get(id) {
+                        registration.resuming = None;
+                        registration.resume_failures = 0;
+                        if let Some(cursors) = &head.cursors {
+                            for (event, sequence) in cursors {
+                                registration.advance(event, *sequence);
+                            }
                         }
                     }
                 }
