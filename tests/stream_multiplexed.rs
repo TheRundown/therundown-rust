@@ -363,6 +363,11 @@ async fn a_resume_without_events_resumes_from_its_own_plays() {
     assert_eq!(resumed["params"], json!({ "resume": { "plays": { "e1": 10 } } }));
 }
 
+/// The answer of the server that accepts a subscription, by the frame that subscribed it.
+fn accepted(sent: &Value) -> String {
+    json!({ "type": "subscribed", "id": sent["id"] }).to_string()
+}
+
 #[tokio::test]
 async fn a_replay_the_server_cannot_send_is_given_up_after_two_tries() {
     let server = WsServer::start().await;
@@ -383,23 +388,30 @@ async fn a_replay_the_server_cannot_send_is_given_up_after_two_tries() {
     connection.drop_connection();
     let mut resumed = plays.clone();
     resumed["params"] = json!({ "event_ids": ["e1"], "resume": { "plays": { "e1": 12 } } });
-    // After two failures it subscribes as at first, and a later reconnect asks for no replay.
-    for want in [&resumed, &resumed, &plays, &plays] {
+    for _ in 0..2 {
         let mut next = server.next().await;
         // The other subscriptions come back each time.
         assert_eq!(next.expect().await, markets);
-        assert_eq!(next.expect().await, *want);
-        if want == &resumed {
-            next.close(1000, FAILED);
-        } else {
-            next.drop_connection();
-        }
+        assert_eq!(next.expect().await, resumed);
+        next.close(1000, FAILED);
     }
-    let _last = server.next().await;
-    let got: Vec<_> = std::iter::from_fn(|| failures.try_recv().ok())
-        .map(|failure| (failure.id, failure.cursors))
-        .collect();
-    assert_eq!(got, vec![(id(&plays), HashMap::from([("e1".to_string(), 12)]))]);
+    // It subscribes as at first, and reports the failure once that subscription is live.
+    let mut next = server.next().await;
+    assert_eq!(next.expect().await, markets);
+    assert_eq!(next.expect().await, plays);
+    assert!(
+        failures.try_recv().is_err(),
+        "reported before the subscription was live"
+    );
+    next.send(accepted(&plays));
+    let failure = within(failures.recv()).await.unwrap();
+    let cursors = HashMap::from([("e1".to_string(), 12)]);
+    assert_eq!((failure.id, failure.cursors), (id(&plays), cursors));
+    // A later reconnect asks for no replay.
+    next.drop_connection();
+    let mut last = server.next().await;
+    assert_eq!(last.expect().await, markets);
+    assert_eq!(last.expect().await, plays);
 }
 
 #[tokio::test]
@@ -421,12 +433,16 @@ async fn a_resume_you_passed_is_given_up_the_same_way() {
     // Its events stay the filter.
     let mut want = sent.clone();
     want["params"] = json!({ "limit": 50, "event_ids": ["e1", "e2"] });
-    assert_eq!(server.next().await.expect().await, want);
-    let got: Vec<_> = std::iter::from_fn(|| failures.try_recv().ok())
-        .map(|failure| (failure.id, failure.cursors))
-        .collect();
+    let mut third = server.next().await;
+    assert_eq!(third.expect().await, want);
+    assert!(
+        failures.try_recv().is_err(),
+        "reported before the subscription was live"
+    );
+    third.send(accepted(&sent));
+    let failure = within(failures.recv()).await.unwrap();
     let cursors = HashMap::from([("e1".to_string(), 5), ("e2".to_string(), 9)]);
-    assert_eq!(got, vec![(id(&sent), cursors)]);
+    assert_eq!((failure.id, failure.cursors), (id(&sent), cursors));
 }
 
 #[tokio::test]
@@ -471,22 +487,30 @@ async fn only_replays_under_way_count() {
         // b failed twice in a row and is given up; a failed once since its replay completed.
         (&a_resumes, &b, None),
         (&a_resumes, &b, None),
-        // a has now failed twice in a row too.
-        (&a, &b, None),
     ];
     for (want_a, want_b, completed) in rounds {
         let mut next = server.next().await;
         assert_eq!(next.expect().await, *want_a);
         assert_eq!(next.expect().await, *want_b);
+        // The server accepts both, and completes the replay listed, before it fails the resume.
+        next.send(accepted(&a));
+        next.send(accepted(&b));
         if let Some(sent) = completed {
             next.send(json!({ "type": "resume_complete", "id": sent["id"], "cursors": {} }).to_string());
         }
         next.close(1000, FAILED);
     }
-    let _last = server.next().await;
-    let got: Vec<_> = std::iter::from_fn(|| failures.try_recv().ok())
-        .map(|failure| (failure.id, failure.cursors))
-        .collect();
+    // a has now failed twice in a row too.
+    let mut last = server.next().await;
+    assert_eq!(last.expect().await, a);
+    assert_eq!(last.expect().await, b);
+    last.send(accepted(&a));
+    last.send(accepted(&b));
+    let mut got = Vec::new();
+    for _ in 0..2 {
+        let failure = within(failures.recv()).await.unwrap();
+        got.push((failure.id, failure.cursors));
+    }
     let want = vec![
         (id(&b), HashMap::from([("e2".to_string(), 4)])),
         (id(&a), HashMap::from([("e1".to_string(), 3)])),
