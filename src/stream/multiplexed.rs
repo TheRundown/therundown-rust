@@ -322,9 +322,9 @@ impl MultiplexedStreamRequest {
     /// replayed: twice in a row the connection ended before the subscription's `resume_complete`,
     /// with no replayed play. The server closes such a connection with
     /// `resume_failed:reconnect_and_retry`, but that reason does not always arrive, so any end
-    /// counts except the closes the server plans (`server_draining`, `…:reconnect_normally`). The
-    /// stream then subscribes it again without `resume`, with its events in `event_ids`, and calls
-    /// the function once that subscribe's `subscribed` arrives. Plays after `cursors` may be
+    /// counts except the closes the server plans (`server_draining`, `server_shutdown`,
+    /// `…:reconnect_normally`). The stream then subscribes it again without `resume`, with its
+    /// events in `event_ids`, and calls the function once that subscribe's `subscribed` arrives. Plays after `cursors` may be
     /// missing: read them then, as
     /// <https://docs.therundown.io/api-reference/v2/websocket#when-a-plays-resume-fails>
     /// describes. The function runs on the stream's own task, so it must not block.
@@ -787,7 +787,9 @@ impl Mux {
     /// reported once the subscription is live again, so that a catch-up from REST misses nothing
     /// that the new subscription does not deliver.
     pub(crate) fn disconnected(&self, reason: &str) {
-        let planned = reason.ends_with(":reconnect_normally") || reason.starts_with("server_draining");
+        let planned = reason.ends_with(":reconnect_normally")
+            || reason.starts_with("server_draining")
+            || reason.starts_with("server_shutdown");
         let mut registry = lock(&self.registry);
         for registration in &mut registry.subscriptions {
             // The replay ended with the connection, so an attempt that does not connect cannot

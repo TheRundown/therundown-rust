@@ -522,7 +522,7 @@ async fn only_replays_under_way_count() {
 async fn a_replay_counts_as_failed_however_the_connection_ends() {
     let server = WsServer::start().await;
     // The attempt after the first end with no reason is refused.
-    server.refuse(|n, _| (n == 4).then(|| Reply::status(503)));
+    server.refuse(|n, _| (n == 5).then(|| Reply::status(503)));
     let (sender, mut failures) = unbounded_channel();
     let (stream, mut connection) = open(&server, move |request| {
         request.on_resume_failed(move |failure| {
@@ -539,6 +539,9 @@ async fn a_replay_counts_as_failed_however_the_connection_ends() {
     let mut next = server.next().await;
     assert_eq!(next.expect().await, sent);
     next.close(1001, "server_draining");
+    let mut next = server.next().await;
+    assert_eq!(next.expect().await, sent);
+    next.close(1001, "server_shutdown:retry_with_backoff");
     let mut next = server.next().await;
     assert_eq!(next.expect().await, sent);
     // A connection that ends with no reason counts, because the reason can be lost. The attempt
@@ -565,8 +568,8 @@ async fn a_replay_counts_as_failed_however_the_connection_ends() {
     let failure = within(failures.recv()).await.unwrap();
     let cursors = HashMap::from([("e1".to_string(), 7)]);
     assert_eq!((failure.id, failure.cursors), (id(&sent), cursors));
-    // Seven connections and the refused attempt.
-    assert_eq!(server.request_count(), 8);
+    // Eight connections and the refused attempt.
+    assert_eq!(server.request_count(), 9);
 }
 
 #[tokio::test]
