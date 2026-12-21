@@ -573,6 +573,39 @@ async fn a_replay_counts_as_failed_however_the_connection_ends() {
 }
 
 #[tokio::test]
+async fn a_replay_cut_short_resumes_from_the_newer_position_of_each_event() {
+    let server = WsServer::start().await;
+    let (sender, mut failures) = unbounded_channel();
+    let (stream, mut connection) = open(&server, move |request| {
+        request.on_resume_failed(move |failure| {
+            let _ = sender.send(failure);
+        })
+    })
+    .await;
+    let filters = params().resume_plays([("a", 7), ("b", 11)]);
+    let (_, sent) = subscribed(&stream, &mut connection, Channel::Plays, filters).await;
+    // The replay delivers a play of a, then the connection ends before b and resume_complete.
+    connection.send(play(&sent, "a", 8));
+    connection.drop_connection();
+    // That was progress. Then two ends in a row without a new play give the replay up.
+    let mut resumed = sent.clone();
+    resumed["params"] = json!({ "resume": { "plays": { "a": 8, "b": 11 } } });
+    for _ in 0..2 {
+        let mut next = server.next().await;
+        assert_eq!(next.expect().await, resumed);
+        next.drop_connection();
+    }
+    let mut next = server.next().await;
+    let mut want = sent.clone();
+    want["params"] = json!({ "event_ids": ["a", "b"] });
+    assert_eq!(next.expect().await, want);
+    next.send(accepted(&sent));
+    let failure = within(failures.recv()).await.unwrap();
+    let cursors = HashMap::from([("a".to_string(), 8), ("b".to_string(), 11)]);
+    assert_eq!((failure.id, failure.cursors), (id(&sent), cursors));
+}
+
+#[tokio::test]
 async fn a_gap_is_reported_and_can_be_repaired_at_once() {
     let server = WsServer::start().await;
     let (sender, mut gaps) = unbounded_channel();

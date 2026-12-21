@@ -548,25 +548,30 @@ impl Registration {
         }
     }
 
-    /// The last play of every event, for a plays subscription that knows them all. Without
-    /// `event_ids`, the events of the caller's `resume` are the subscription's.
+    /// The position to resume each event from, for a plays subscription that has one for every
+    /// event: the later of the one the caller passed in `resume` and the last play delivered, so
+    /// that a replay cut short resumes from where it got to. Without `event_ids`, the events of
+    /// the caller's `resume` are the subscription's. Before any play, the caller's own parameters
+    /// go as they are.
     fn positions(&self) -> Option<Map<String, Value>> {
-        if self.channel != Channel::Plays {
+        if self.channel != Channel::Plays || self.play_cursors.is_empty() {
             return None;
         }
+        let given = resume_positions(&self.params.wire).unwrap_or_default();
         let events: Vec<String> = match self.params.wire.get("event_ids") {
             Some(events) => events
                 .as_array()?
                 .iter()
                 .map(|event| event.as_str().map(str::to_string))
                 .collect::<Option<Vec<String>>>()?,
-            None => resume_positions(&self.params.wire)?.into_keys().collect(),
+            None => given.keys().cloned().collect(),
         };
         if events.is_empty() || events.len() > MAX_RESUME_EVENTS {
             return None;
         }
         let position = |event: String| {
-            let sequence = *self.play_cursors.get(&event)?;
+            let played = self.play_cursors.get(&event).copied();
+            let sequence = played.max(given.get(&event).copied())?;
             Some((event, json!(sequence)))
         };
         events.into_iter().map(position).collect()
