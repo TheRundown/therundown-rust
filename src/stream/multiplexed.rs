@@ -24,7 +24,7 @@ use crate::transport::human;
 /// The most events a play subscription can resume in one request.
 const MAX_RESUME_EVENTS: usize = 256;
 
-/// A replay that the server fails this many times in a row is given up.
+/// A replay that does not complete this many times in a row is given up.
 const MAX_RESUME_FAILURES: u32 = 2;
 
 /// A channel of the multiplexed stream.
@@ -318,9 +318,11 @@ impl MultiplexedStreamRequest {
         self
     }
 
-    /// Sets a function to call when the server could not replay the plays that a plays
-    /// subscription missed: twice in a row it closed the stream with
-    /// `resume_failed:reconnect_and_retry` before the subscription's `resume_complete`. The
+    /// Sets a function to call when the plays that a plays subscription missed could not be
+    /// replayed: twice in a row the connection ended before the subscription's `resume_complete`,
+    /// with no replayed play. The server closes such a connection with
+    /// `resume_failed:reconnect_and_retry`, but that reason does not always arrive, so any end
+    /// counts except the closes the server plans (`server_draining`, `…:reconnect_normally`). The
     /// stream then subscribes it again without `resume`, with its events in `event_ids`, and calls
     /// the function once that subscribe's `subscribed` arrives. Plays after `cursors` may be
     /// missing: read them then, as
@@ -515,9 +517,9 @@ struct Registration {
     last_sub_sequence: i64,
     /// The last play sequence seen per event, for replay after a reconnect.
     play_cursors: HashMap<String, i64>,
-    /// The positions of the replay asked for on this connection, until its `resume_complete`.
+    /// The positions of the replay asked for on this connection, until it completes or ends.
     resuming: Option<HashMap<String, i64>>,
-    /// `resume_failed` closes in a row while a replay of this subscription was under way.
+    /// Replays of this subscription in a row that ended without completing or progressing.
     resume_failures: u32,
     /// A replay given up on, reported when the subscription is live again.
     failure: Option<ResumeFailure>,
@@ -778,20 +780,34 @@ impl Mux {
         }
     }
 
-    /// Counts a failed replay against every plays subscription whose replay was under way, since
-    /// the close names none, and gives up on a replay that failed too often. The failure is
+    /// Counts a failed replay against every plays subscription whose replay was under way, and
+    /// gives up on a replay that failed too often. A close the server plans says nothing about a
+    /// replay. Any other end counts: the close names no subscription, and its reason
+    /// (`resume_failed:reconnect_and_retry`) does not always reach the client. The failure is
     /// reported once the subscription is live again, so that a catch-up from REST misses nothing
     /// that the new subscription does not deliver.
     pub(crate) fn disconnected(&self, reason: &str) {
-        if !reason.starts_with("resume_failed") {
-            return;
-        }
+        let planned = reason.ends_with(":reconnect_normally") || reason.starts_with("server_draining");
         let mut registry = lock(&self.registry);
         for registration in &mut registry.subscriptions {
-            let Some(cursors) = registration.resuming.clone() else {
+            // The replay ended with the connection, so an attempt that does not connect cannot
+            // count it a second time.
+            let Some(cursors) = registration.resuming.take() else {
                 continue;
             };
-            registration.resume_failures += 1;
+            if planned {
+                continue;
+            }
+            // A replay that delivered plays made progress, and the next one starts from there.
+            let played = &registration.play_cursors;
+            let progressed = cursors
+                .iter()
+                .any(|(event, sequence)| played.get(event).is_some_and(|last| last > sequence));
+            registration.resume_failures = if progressed {
+                0
+            } else {
+                registration.resume_failures + 1
+            };
             if registration.resume_failures >= MAX_RESUME_FAILURES {
                 registration.give_up_resume();
                 registration.failure = Some(ResumeFailure {

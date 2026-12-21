@@ -25,7 +25,7 @@ All notable changes to this crate are recorded in this file. The format follows 
 
 ### Fixed
 
-- When the server cannot replay the plays a plays subscription missed, it closes the stream with `resume_failed:reconnect_and_retry`. The stream asked for the same replay on every reconnect, without end, and each time it sent the other subscriptions again, whose snapshots cost their data points again. It now gives up after two such closes in a row, subscribes again without `resume`, with the events in `event_ids`, and calls the `on_resume_failed` callback.
+- When the server cannot replay the plays a plays subscription missed, it closes the stream with `resume_failed:reconnect_and_retry`. The stream asked for the same replay on every reconnect, without end, and each time it sent the other subscriptions again, whose snapshots cost their data points again. It now gives up when two connections in a row end before the subscription's `resume_complete` with no replayed play, whatever the close reason, because that reason does not always arrive; closes the server plans do not count. It then subscribes again without `resume`, with the events in `event_ids`, and calls the `on_resume_failed` callback.
 - A plays subscription made with `resume_plays` and no `event_ids` asked for the positions you passed on every reconnect, so plays came again. It now resumes from the last play it delivered.
 
 ## 1.0.0 - 2026-12-06
