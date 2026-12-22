@@ -21,7 +21,7 @@ All notable changes to this crate are recorded in this file. The format follows 
 - `meta` of `client.markets().history` has no `market_id`. The API never sent it.
 - Public odds, schedule and tournament events now use the shared `Score`, `Schedule` and `TeamNormalized` types. The shorter duplicate models (`PublicOddsScore`, `PublicOddsTeam`, `PublicScheduleUpcomingEventSchedule` and the other public copies) are gone, because those fields are in the OpenAPI description.
 - The `Debug` form of `ResponseMeta` counts the response headers instead of printing them, so an error that `main` returns prints in about 430 characters instead of 1,500. `headers()` still returns them.
-- The API description is the published one at docs `c18eb57`. About 100 descriptions change. Among them: responses that use no data points have no `X-Datapoints` header, and a V1 line history page can hold fewer rows than the limit and still have more.
+- The API description is the published one at docs `a5bd589`. About 180 descriptions change. Among them: responses that use no data points have no `X-Datapoints` header, a V1 line history page can hold fewer rows than the limit and still have more, and `moneyline` and `spread` of a V1 line can be `None` in college basketball games at a neutral site.
 
 ### Fixed
 

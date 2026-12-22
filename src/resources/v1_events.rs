@@ -174,9 +174,8 @@ impl V1Events<'_> {
     /// Returns current V1 event snapshots for events whose data changed after the supplied
     /// event-delta cursor. Use it to keep a retained V1 event view current. The cursor must be
     /// known and newer than 30 minutes; the all-zero bootstrap cursor is not accepted here.
-    /// Bootstrap with `/api/v1/deltaV2`, then pass each response's `meta.delta_last_id`. Over-cap
-    /// results are paged (up to 75 events) with a forward cursor rather than requesting an
-    /// unbounded backlog.
+    /// Bootstrap with `/api/v1/deltaV2`, then pass each response's `meta.delta_last_id`. One
+    /// response covers at most 75 changed events.
     ///
     /// - `last_id`: event-delta cursor (36 characters). This route rejects the all-zero bootstrap
     ///   cursor with HTTP 400. Start from the `meta.delta_last_id` of a V1 events response, or
@@ -200,11 +199,12 @@ impl V1Events<'_> {
 
     /// Gets event deltas (V2 format via V1 path).
     ///
-    /// Returns V2-shaped event/score deltas through the V1 compatibility path. This is an
-    /// event-delta stream, not the integer-cursor market price delta feed. The all-zero cursor
-    /// returns the current cursor with an empty `deltas` array; subsequently pass each response's
-    /// `meta.delta_last_id`. Non-bootstrap cursors must be known and newer than 30 minutes.
-    /// Authenticate with `X-TheRundown-Key` (recommended) or the `key` query parameter.
+    /// Returns the same entries as `/api/v2/delta` through the V1 path, one per change.
+    /// `meta.type` names what changed: a line (`moneyline`, `spread` or `total`, with live and
+    /// period variants such as `moneyline_live` or `spread_first_half`), a `score`, or an `event`
+    /// (a game's start time or teams changed). This is an event-delta stream, not the
+    /// integer-cursor market price delta feed. The all-zero cursor returns the current cursor
+    /// with an empty `deltas` array; subsequently pass each response's `meta.delta_last_id`.
     ///
     /// - `last_id`: event-delta cursor (36 characters). Use
     ///   `00000000-0000-0000-0000-000000000000` to get the current cursor with no deltas, then

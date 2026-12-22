@@ -592,13 +592,15 @@ impl OddsBestLineRequest {
         self
     }
 
-    /// Participant to price.
+    /// Participant to price. Without it, all participants are ranked together, and `best` can be
+    /// either side. On a moneyline that is usually the underdog.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Participant type identifier.
+    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
+    /// restrict the type.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
@@ -727,13 +729,15 @@ impl OddsBestLineForEventRequest {
         self
     }
 
-    /// Participant to price.
+    /// Participant to price. Without it, all participants are ranked together, and `best` can be
+    /// either side. On a moneyline that is usually the underdog.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Participant type identifier.
+    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
+    /// restrict the type.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
@@ -867,7 +871,8 @@ impl OddsBestLinesRequest {
         self
     }
 
-    /// Participant type identifier.
+    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
+    /// restrict the type.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
@@ -1891,8 +1896,7 @@ impl OddsDislocationsByDateRequest {
         self
     }
 
-    /// Raw candidate read cap. Missing/invalid/below 1 uses 10000; capped at 20000. Default:
-    /// 10000.
+    /// Has no effect on this route. Use `limit` to cap the number of rows.
     pub fn sample_limit(mut self, value: i64) -> Self {
         self.sample_limit = Some(value);
         self
@@ -2223,8 +2227,8 @@ impl OddsOutliersRequest {
         self
     }
 
-    /// Optional numeric participant type. 0 or omission does not restrict type. Applied only when
-    /// market_id is supplied.
+    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
+    /// restrict the type. Applied only when market_id is supplied.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
@@ -2388,8 +2392,8 @@ impl OddsOutliersByDateRequest {
         self
     }
 
-    /// Optional numeric participant type. 0 or omission does not restrict type. Applied only when
-    /// market_id is supplied.
+    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
+    /// restrict the type. Applied only when market_id is supplied.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self

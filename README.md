@@ -4,7 +4,7 @@
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-The official Rust SDK for [TheRundown](https://therundown.io) sports data API: real-time odds from 25+ sportsbooks, scores, schedules, player props, futures and live WebSocket streams.
+The official Rust SDK for [TheRundown](https://therundown.io) sports data API: real-time odds from 30+ books, scores, schedules, player props, futures and live WebSocket streams.
 
 - Every REST endpoint of the API, V2 and legacy V1, with typed request builders and `serde` models
 - Idiomatic async Rust (`tokio`, `reqwest`, `rustls`, `#![forbid(unsafe_code)]`, `thiserror` errors, `futures_util::Stream` support for pagination and WebSockets)

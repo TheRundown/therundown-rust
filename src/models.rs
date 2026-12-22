@@ -1336,27 +1336,28 @@ pub struct DeltaMeta {
     pub reset_required: Option<bool>,
 }
 
-/// Response metadata, including continuation or snapshot information when available.
+/// Names the kind of change.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct EventDeltaMeta {
-    /// Kind of change, for example `moneyline`, `spread`, `total` or `score`, with period and
-    /// live variants such as `spread_live` or `moneyline_first_half`.
+    /// What changed: a line (`moneyline`, `spread` or `total`, with live and period variants such
+    /// as `moneyline_live` or `spread_first_half`), a `score`, or an `event` (a game's start time
+    /// or teams changed).
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_: Option<String>,
 }
 
-/// Raw delta producer envelope. Its object members vary by `meta.type`.
+/// One change. The members of `data` depend on `meta.type`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct EventDelta {
-    /// Response metadata, including continuation or snapshot information when available.
+    /// Names the kind of change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<EventDeltaMeta>,
-    /// The change payload as structured JSON, not a JSON-encoded string. Its members vary by
-    /// `meta.type`.
+    /// The current values as structured JSON, not a JSON-encoded string. The members depend on
+    /// `meta.type`. In a line entry, `0.0001` means that the sportsbook has no open line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<serde_json::Map<String, serde_json::Value>>,
 }
@@ -2015,7 +2016,8 @@ pub struct OddsPrice {
     /// Identifier of the team, player or other selection participant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<i64>,
-    /// Numeric participant-kind identifier, when supplied.
+    /// Numeric participant type, when supplied: `1` team, `2` player, `3` result (such as Over or
+    /// Under).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_type: Option<i64>,
     /// Market period identifier; 0 is full game.
@@ -2096,7 +2098,8 @@ pub struct BestPricesRow {
     /// Identifier of the team, player or other selection participant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<i64>,
-    /// Numeric participant-kind identifier, when supplied.
+    /// Numeric participant type, when supplied: `1` team, `2` player, `3` result (such as Over or
+    /// Under).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_type: Option<i64>,
     /// Market period identifier; 0 is full game.
@@ -2146,7 +2149,8 @@ pub struct ConsensusSide {
     /// Identifier of the team, player or other selection participant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<i64>,
-    /// Numeric participant-kind identifier, when supplied.
+    /// Numeric participant type, when supplied: `1` team, `2` player, `3` result (such as Over or
+    /// Under).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_type: Option<i64>,
     /// Identifier of the event-market participant row.
@@ -2418,7 +2422,8 @@ pub struct DislocationRow {
     /// Participant identifier for the dislocated side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<i64>,
-    /// Participant type identifier when present.
+    /// Numeric participant type, when present: `1` team, `2` player, `3` result (such as Over or
+    /// Under).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_type: Option<i64>,
     /// Market participant identifier when present.
@@ -2621,7 +2626,8 @@ pub struct OutlierPrice {
     /// Identifier of the team, player or other selection participant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<i64>,
-    /// Numeric participant-kind identifier, when supplied.
+    /// Numeric participant type, when supplied: `1` team, `2` player, `3` result (such as Over or
+    /// Under).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_type: Option<i64>,
     /// Market period identifier; 0 is full game.
@@ -2748,10 +2754,13 @@ pub struct ParlayLegRequest {
     /// Optional market period identifier; defaults to 0 (full game) when omitted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<i64>,
-    /// Identifier of the team, player or other selection participant.
+    /// The team, the player, or the `Over` or `Under` participant of a total. Send it with every
+    /// leg. Without it, the API picks the participant that ranks best, usually the underdog on a
+    /// moneyline.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<i64>,
-    /// Numeric participant-kind identifier, when supplied.
+    /// Numeric participant type, when supplied: `1` team, `2` player, `3` result (such as Over or
+    /// Under).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_type: Option<i64>,
     /// Identifier of the event-market participant row.
@@ -2935,11 +2944,12 @@ pub struct FuturesProgressPhase {
     /// Human-readable phase label, synthesized for display (never raw upstream text).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    /// The unit `current`/`total` are counted in (e.g. `round` for golf).
+    /// The unit `current`/`total` are counted in: `round` for golf, `race` for Formula 1, an
+    /// empty string for league standings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
     /// Current position within `unit`. `null` when there is no meaningful "current", for example
-    /// a standings table between games.
+    /// in league standings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current: Option<i64>,
     /// Total `unit` count for the competition, when known; `null` otherwise.
@@ -2958,7 +2968,8 @@ pub struct FuturesProgressPhase {
 #[non_exhaustive]
 pub struct FuturesProgress {
     /// Which document shape `context`/`entries` follow. Live today: `stroke_play_leaderboard`
-    /// (golf) and `league_standings` (team-sport championships).
+    /// (golf), `league_standings` (team-sport championships) and `championship_points_table`
+    /// (Formula 1). More kinds can be added.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// When the document was last refreshed.
@@ -2968,17 +2979,22 @@ pub struct FuturesProgress {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phase: Option<FuturesProgressPhase>,
     /// Kind-specific competition-wide state. `stroke_play_leaderboard`: `cut_score`, `cut_count`,
-    /// `purse`, `round`, `round_state`. `league_standings`: an empty object today; standings
-    /// context lives on each entry, not the shared block.
+    /// `purse`, `round`, `round_state`. `league_standings`: `games_played`, the most games any
+    /// team has played. `championship_points_table`: `races_run`, `races_total`,
+    /// `canceled_races`, `calendar_entries_total`, `standings_races_total`,
+    /// `calendar_all_races_final`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<serde_json::Map<String, serde_json::Value>>,
     /// Kind-specific ranked rows. `stroke_play_leaderboard`: `participant_id`, `name`,
-    /// `position`, `tied`, `score_to_par`, `today`, `thru`, `movement`, `country`,
-    /// `total_strokes`, `round_state`. `league_standings`: `participant_id`, `name`, `rank`,
-    /// `wins`, `losses`, `ties`, `win_pct`, `points`, plus sport-specific fields such as
+    /// `position`, `tied`, `score_to_par`, `today`, `thru` (a string), `status`, `rounds`,
+    /// `total_strokes`, `movement` (negative means the golfer moved up), `country`.
+    /// `league_standings`: `participant_id`, `name`, `rank`, `wins`, `losses`, `win_pct` and
+    /// `group_rank`, plus fields that not every league has, such as `ties`, `points`,
     /// `conference`, `division`, `seed`, `games_behind`, `streak`, and (soccer)
-    /// `goal_difference`. Every field beyond the core set is optional and omitted when the source
-    /// doesn't provide it.
+    /// `goal_difference`. `championship_points_table`: `participant_id`, `name`, `rank`,
+    /// `points`, `wins`, `points_behind_leader`, plus `poles`, `starts`, `top5s` and
+    /// `nationality` where available. `participant_id` can be `null` for an entrant we can't
+    /// match.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4725,10 +4741,12 @@ pub struct V1Line {
     /// Legacy line identifier used by the V1 line-history routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_id: Option<i64>,
-    /// Moneyline quotes for this period.
+    /// Moneyline quotes for this period. `null` when the API can't confirm which team a price
+    /// belongs to. This can happen in college basketball games at a neutral site.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moneyline: Option<V1Moneyline>,
-    /// Spread quotes for this period.
+    /// Spread quotes for this period. `null` when the API can't confirm which team a price
+    /// belongs to. This can happen in college basketball games at a neutral site.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spread: Option<V1Spread>,
     /// Total quotes for this period.

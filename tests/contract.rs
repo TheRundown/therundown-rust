@@ -205,13 +205,13 @@ operations! {
             .participant_id(25).participant_type(25).market_participant_id(25)
             .side(TotalSide::Under).line("2026").include_alternates(true).affiliate_ids([19, 23])
             .min_peers(25).sample_limit(25).limit(25).send();
-    v2GetParlayBook: r#"POST /api/v2/odds/parlay-book?affiliate_ids=19,23 {"legs":[{"event_id":"evt-0","market_id":1},{"event_id":"evt-1","market_id":1}]}"#,
+    v2GetParlayBook: r#"POST /api/v2/odds/parlay-book?affiliate_ids=19,23 {"legs":[{"event_id":"6432d60d4acf36d10f0a5ed865b68d28","market_id":1,"participant_id":15,"period_id":0},{"event_id":"6432d60d4acf36d10f0a5ed865b68d28","line":"221.5","market_id":3,"participant_id":9,"period_id":0}],"limit":2}"#,
         |client| client.odds()
-            .parlay_book(body(r#"{"legs":[{"event_id":"evt-0","market_id":1},{"event_id":"evt-1","market_id":1}]}"#))
+            .parlay_book(body(r#"{"legs":[{"event_id":"6432d60d4acf36d10f0a5ed865b68d28","market_id":1,"participant_id":15,"period_id":0},{"event_id":"6432d60d4acf36d10f0a5ed865b68d28","line":"221.5","market_id":3,"participant_id":9,"period_id":0}],"limit":2}"#))
             .affiliate_ids([19, 23]).send();
-    v2GetBestParlayBook: r#"POST /api/v2/parlays/best-book?affiliate_ids=19,23 {"legs":[{"event_id":"evt-0","market_id":1},{"event_id":"evt-1","market_id":1}]}"#,
+    v2GetBestParlayBook: r#"POST /api/v2/parlays/best-book?affiliate_ids=19,23 {"legs":[{"event_id":"6432d60d4acf36d10f0a5ed865b68d28","market_id":1,"participant_id":15,"period_id":0},{"event_id":"6432d60d4acf36d10f0a5ed865b68d28","line":"221.5","market_id":3,"participant_id":9,"period_id":0}],"limit":2}"#,
         |client| client.odds()
-            .best_parlay_book(body(r#"{"legs":[{"event_id":"evt-0","market_id":1},{"event_id":"evt-1","market_id":1}]}"#))
+            .best_parlay_book(body(r#"{"legs":[{"event_id":"6432d60d4acf36d10f0a5ed865b68d28","market_id":1,"participant_id":15,"period_id":0},{"event_id":"6432d60d4acf36d10f0a5ed865b68d28","line":"221.5","market_id":3,"participant_id":9,"period_id":0}],"limit":2}"#))
             .affiliate_ids([19, 23]).send();
     v2GetFuturesForSport: r#"GET /api/v2/sports/4/futures?odds_format=probability&from=abc123&to=abc123&offset=25&limit=25&cursor=abc123&include_settled=true&market_ids=19,23&affiliate_ids=19,23&line_scope=main&include_live=true&hide_closed=true"#,
         |client| client.futures().list(4).odds_format(OddsFormat::Probability).from("abc123")
