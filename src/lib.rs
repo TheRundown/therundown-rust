@@ -1,5 +1,5 @@
 //! Official Rust SDK for [TheRundown](https://therundown.io) sports data API: real-time odds
-//! from 25+ sportsbooks, scores, schedules, player props and live WebSocket streams.
+//! from 30+ books, scores, schedules, player props and live WebSocket streams.
 //!
 //! # Getting started
 //!
