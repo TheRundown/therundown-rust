@@ -242,11 +242,11 @@ impl Odds<'_> {
 
     /// Gets cross-venue dislocations.
     ///
-    /// Scan a single event for ranked positive-edge dislocations where prediction exchanges
-    /// (Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini, Matchbook) or retail
-    /// sportsbooks quote a price richer than the de-vigged fair-value sportsbook consensus across
-    /// all prematch markets (moneyline, spread, total, halves/quarters, team totals, player
-    /// props, and 3-way markets). Served from an event-driven in-memory engine
+    /// Scan a single event for ranked positive-edge dislocations where prediction exchanges (such
+    /// as Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini, Matchbook, and Onyx Odds)
+    /// or retail sportsbooks quote a price richer than the de-vigged fair-value sportsbook
+    /// consensus across all prematch markets (moneyline, spread, total, halves/quarters, team
+    /// totals, player props, and 3-way markets). Served from an event-driven in-memory engine
     /// (meta.source=memory). Authenticate with X-TheRundown-Key (recommended) or key=.
     ///
     /// - `event_id`: required event identifier.
@@ -277,11 +277,11 @@ impl Odds<'_> {
     /// Gets event cross-venue dislocations.
     ///
     /// Path-parameter equivalent of GET /api/v2/odds/dislocations. Scans a single event for
-    /// ranked positive-edge dislocations across prediction exchanges (Kalshi, Polymarket,
-    /// Polymarket US, Novig, ProphetX, Gemini, Matchbook) and/or retail sportsbooks versus
-    /// de-vigged fair-value sportsbook consensus across all prematch markets (moneyline, spread,
-    /// total, halves/quarters, team totals, player props, and 3-way). Served from an event-driven
-    /// in-memory engine (meta.source=memory).
+    /// ranked positive-edge dislocations across prediction exchanges (such as Kalshi, Polymarket,
+    /// Polymarket US, Novig, ProphetX, Gemini, Matchbook, and Onyx Odds) and/or retail
+    /// sportsbooks versus de-vigged fair-value sportsbook consensus across all prematch markets
+    /// (moneyline, spread, total, halves/quarters, team totals, player props, and 3-way). Served
+    /// from an event-driven in-memory engine (meta.source=memory).
     ///
     /// - `event_id`: canonical V2 event identifier.
     ///
@@ -311,10 +311,10 @@ impl Odds<'_> {
     /// Gets cross-venue dislocations by sport and date.
     ///
     /// Scan an entire prematch sport/date slate for ranked positive-edge dislocations across
-    /// prediction exchanges (Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini,
-    /// Matchbook) and/or retail sportsbooks versus de-vigged fair-value sportsbook consensus
-    /// across all prematch markets (moneyline, spread, total, halves/quarters, team totals,
-    /// player props, and 3-way). Served from an event-driven in-memory engine
+    /// prediction exchanges (such as Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini,
+    /// Matchbook, and Onyx Odds) and/or retail sportsbooks versus de-vigged fair-value sportsbook
+    /// consensus across all prematch markets (moneyline, spread, total, halves/quarters, team
+    /// totals, player props, and 3-way). Served from an event-driven in-memory engine
     /// (meta.source=memory). Authenticate with X-TheRundown-Key (recommended) or key=.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
@@ -637,7 +637,9 @@ impl OddsBestLineRequest {
         self
     }
 
-    /// Maximum ranked prices to return. Default: 25.
+    /// Maximum ranked prices to return. Every side of the market counts, so the default of 25 can
+    /// leave out sportsbooks. To rank one side, add `participant_id`. To get more rows, raise
+    /// `limit`.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -774,7 +776,9 @@ impl OddsBestLineForEventRequest {
         self
     }
 
-    /// Maximum ranked prices to return. Default: 25.
+    /// Maximum ranked prices to return. Every side of the market counts, so the default of 25 can
+    /// leave out sportsbooks. To rank one side, add `participant_id`. To get more rows, raise
+    /// `limit`.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1567,7 +1571,8 @@ impl OddsDislocationsRequest {
     }
 
     /// Minimum `liquidity_usd` for exchange rows. With a value above `0`, exchange rows below it
-    /// or without a size are left out. Sportsbook rows are not filtered. Defaults to 100.
+    /// or without a size are left out. Matchbook (`16`) and Onyx Odds (`38`) send no size, so set
+    /// `0` to get their rows. Sportsbook rows are not filtered. Defaults to 100.
     pub fn min_liquidity_usd(mut self, value: f64) -> Self {
         self.min_liquidity_usd = Some(value);
         self
@@ -1713,7 +1718,8 @@ impl OddsDislocationsForEventRequest {
     }
 
     /// Minimum `liquidity_usd` for exchange rows. With a value above `0`, exchange rows below it
-    /// or without a size are left out. Sportsbook rows are not filtered. Defaults to 100.
+    /// or without a size are left out. Matchbook (`16`) and Onyx Odds (`38`) send no size, so set
+    /// `0` to get their rows. Sportsbook rows are not filtered. Defaults to 100.
     pub fn min_liquidity_usd(mut self, value: f64) -> Self {
         self.min_liquidity_usd = Some(value);
         self
@@ -1872,7 +1878,8 @@ impl OddsDislocationsByDateRequest {
     }
 
     /// Minimum `liquidity_usd` for exchange rows. With a value above `0`, exchange rows below it
-    /// or without a size are left out. Sportsbook rows are not filtered. Defaults to 100.
+    /// or without a size are left out. Matchbook (`16`) and Onyx Odds (`38`) send no size, so set
+    /// `0` to get their rows. Sportsbook rows are not filtered. Defaults to 100.
     pub fn min_liquidity_usd(mut self, value: f64) -> Self {
         self.min_liquidity_usd = Some(value);
         self
@@ -2020,7 +2027,7 @@ impl OddsSteamersRequest {
     }
 
     /// Lookback in minutes. Omitted, malformed or below 1 uses 5; values above 120 are capped at
-    /// 120. Default: 5.
+    /// 120. A busy sport reaches the limit of 5,000 prices sooner. Default: 5.
     pub fn window_minutes(mut self, value: i64) -> Self {
         self.window_minutes = Some(value);
         self
@@ -2104,7 +2111,7 @@ impl OddsSteamersByDateRequest {
     }
 
     /// Lookback in minutes. Omitted, malformed or below 1 uses 5; values above 120 are capped at
-    /// 120. Default: 5.
+    /// 120. A busy sport reaches the limit of 5,000 prices sooner. Default: 5.
     pub fn window_minutes(mut self, value: i64) -> Self {
         self.window_minutes = Some(value);
         self

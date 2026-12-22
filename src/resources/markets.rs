@@ -427,15 +427,15 @@ impl MarketsAvailableRequest {
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. Other values are treated
-    /// as no type filter.
+    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
+    /// player and result work too. Other values are treated as no type filter.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Set to 1 to omit definitions without matching open prices; omitted or other values include
-    /// closed-market definitions.
+    /// Set to 1 or true to omit definitions without matching open prices; omitted or other values
+    /// include closed-market definitions.
     pub fn hide_closed_markets(mut self, value: bool) -> Self {
         self.hide_closed_markets = Some(value);
         self
@@ -531,15 +531,15 @@ impl MarketsAvailableByDateRequest {
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. Other values are treated
-    /// as no type filter.
+    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
+    /// player and result work too. Other values are treated as no type filter.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Set to 1 to omit definitions without matching open prices; omitted or other values include
-    /// closed-market definitions.
+    /// Set to 1 or true to omit definitions without matching open prices; omitted or other values
+    /// include closed-market definitions.
     pub fn hide_closed_markets(mut self, value: bool) -> Self {
         self.hide_closed_markets = Some(value);
         self
@@ -638,8 +638,8 @@ impl MarketsForEventRequest {
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. Other values are treated
-    /// as no type filter.
+    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
+    /// player and result work too. Other values are treated as no type filter.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
@@ -1158,8 +1158,8 @@ impl MarketsParticipantsRequest {
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. Other values are treated
-    /// as no type filter.
+    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
+    /// player and result work too. Other values are treated as no type filter.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self

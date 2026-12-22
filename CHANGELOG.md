@@ -13,6 +13,7 @@ All notable changes to this crate are recorded in this file. The format follows 
 - `client.v1().lines().moneyline(line_id)`, `spread` and `total` read a line's history page by page: they take `.limit()` and `.cursor()`, and the responses have `meta`. While `meta.has_more` is `Some(true)`, send the request again with `.cursor()` set to `meta.next_cursor`.
 - `AvailableMarket` has `book_count`: with `.include_counts(true)`, the number of sportsbooks that price the market, from `client.markets().available` and `available_by_date`.
 - `resync_hint` is now typed on both streams: `StreamMessage::ResyncHint` (`ResyncHintFrame`) on a multiplexed subscription and `StreamMessage::MarketsResyncHint` (`ResyncHintMessage`) on the markets stream. Before, it arrived as `StreamMessage::Unknown`. It means the server may have missed some price updates, and the connection stays open.
+- `DeltaMeta` has `has_more`: while it is `Some(true)` on `client.events().delta`, `client.v1().events().delta` or `client.v1().events().delta_v2`, more changes are waiting. Send the next request right away.
 
 ### Changed
 
@@ -21,7 +22,7 @@ All notable changes to this crate are recorded in this file. The format follows 
 - `meta` of `client.markets().history` has no `market_id`. The API never sent it.
 - Public odds, schedule and tournament events now use the shared `Score`, `Schedule` and `TeamNormalized` types. The shorter duplicate models (`PublicOddsScore`, `PublicOddsTeam`, `PublicScheduleUpcomingEventSchedule` and the other public copies) are gone, because those fields are in the OpenAPI description.
 - The `Debug` form of `ResponseMeta` counts the response headers instead of printing them, so an error that `main` returns prints in about 430 characters instead of 1,500. `headers()` still returns them.
-- The API description is the published one at docs `a5bd589`. About 180 descriptions change. Among them: responses that use no data points have no `X-Datapoints` header, a V1 line history page can hold fewer rows than the limit and still have more, and `moneyline` and `spread` of a V1 line can be `None` in college basketball games at a neutral site.
+- The API description is the published one at docs `ff7be73`. About 210 descriptions change. Among them: `line_scope=main` has spreads and totals only for games from September 8, 2026 on, responses that use no data points have no `X-Datapoints` header, a V1 line history page can hold fewer rows than the limit and still have more, and `moneyline` and `spread` of a V1 line can be `None` in college basketball games at a neutral site.
 
 ### Fixed
 

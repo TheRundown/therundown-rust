@@ -1334,6 +1334,11 @@ pub struct DeltaMeta {
     /// (HTTP 409, no changes). After a 409, replace retained state from a new snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset_required: Option<bool>,
+    /// Sent only by the event delta endpoints. `true` when the response reached its limit and
+    /// more changes are waiting after `delta_last_id`: send the next request right away. `false`
+    /// when you are caught up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_more: Option<bool>,
 }
 
 /// Names the kind of change.
@@ -2052,9 +2057,10 @@ pub struct OddsPrice {
     /// UTC time the price document was indexed for odds discovery, when supplied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub indexed_at: Option<String>,
-    /// Approximate USD resting-order depth reported by the venue (exchange-style sources only:
-    /// Kalshi, Polymarket). Omitted entirely, never explicit null, when the venue does not report
-    /// liquidity, which is every traditional sportsbook today.
+    /// USD size or maximum stake that the source sends with this price. What it measures depends
+    /// on the source, as listed in [Liquidity and max
+    /// stake](https://docs.therundown.io/api-reference/v2/websocket#liquidity-and-max-stake).
+    /// Left out when the source sends none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub liquidity_usd: Option<f64>,
 }
@@ -2070,7 +2076,8 @@ pub struct BestPriceResponse {
     /// Highest-ranked matching open price; omitted when no eligible price is available.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub best: Option<OddsPrice>,
-    /// Ranked matching open prices, bounded by the applicable limit parameter.
+    /// Matching open prices, best first, up to `limit`. Every side of the market counts, so the
+    /// default of 25 can leave out sportsbooks.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -2662,9 +2669,10 @@ pub struct OutlierPrice {
     /// UTC time the price document was indexed for odds discovery, when supplied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub indexed_at: Option<String>,
-    /// Approximate USD resting-order depth reported by the venue (exchange-style sources only:
-    /// Kalshi, Polymarket). Omitted entirely, never explicit null, when the venue does not report
-    /// liquidity, which is every traditional sportsbook today.
+    /// USD size or maximum stake that the source sends with this price. What it measures depends
+    /// on the source, as listed in [Liquidity and max
+    /// stake](https://docs.therundown.io/api-reference/v2/websocket#liquidity-and-max-stake).
+    /// Left out when the source sends none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub liquidity_usd: Option<f64>,
     /// Mean raw implied probability of matching prices at other eligible books; this outlier peer
@@ -2892,10 +2900,10 @@ pub struct FuturesEvent {
     /// Settlement horizon: when the competition must have graded (interval end).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settle_by: Option<String>,
-    /// Event status. Season-long team competitions currently remain `STATUS_SCHEDULED` for the
-    /// life of the board (live in-progress status for team seasons is not yet populated); short
-    /// competitions like golf tournaments do transition to `STATUS_IN_PROGRESS` and
-    /// `STATUS_FINAL`.
+    /// Event status. The champion boards of most leagues, golf tournaments and some
+    /// regular-season team boards move to `STATUS_IN_PROGRESS` when the competition starts.
+    /// Division, conference and award boards stay `STATUS_SCHEDULED` until they are settled. Do
+    /// not use this field to find open boards: a price without `closed_at` is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_status: Option<String>,
     /// Per-market settlement state, keyed by market ID. Empty (`{}`) until grading begins: a
@@ -3064,10 +3072,10 @@ pub struct FuturesEventDetail {
     /// Settlement horizon: when the competition must have graded (interval end).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settle_by: Option<String>,
-    /// Event status. Season-long team competitions currently remain `STATUS_SCHEDULED` for the
-    /// life of the board (live in-progress status for team seasons is not yet populated); short
-    /// competitions like golf tournaments do transition to `STATUS_IN_PROGRESS` and
-    /// `STATUS_FINAL`.
+    /// Event status. The champion boards of most leagues, golf tournaments and some
+    /// regular-season team boards move to `STATUS_IN_PROGRESS` when the competition starts.
+    /// Division, conference and award boards stay `STATUS_SCHEDULED` until they are settled. Do
+    /// not use this field to find open boards: a price without `closed_at` is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_status: Option<String>,
     /// Per-market settlement state, keyed by market ID. Empty (`{}`) until grading begins: a
