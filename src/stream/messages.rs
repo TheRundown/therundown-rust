@@ -120,6 +120,9 @@ pub struct StreamMeta {
     pub version: Option<String>,
     /// When the server produced the message, in Unix seconds.
     pub timestamp: Option<i64>,
+    /// The same in Unix milliseconds. Compare it with your clock to see whether your program
+    /// keeps up. Heartbeat and usage messages leave it out.
+    pub timestamp_ms: Option<i64>,
 }
 
 macro_rules! envelope_message {

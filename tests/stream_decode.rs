@@ -328,6 +328,7 @@ async fn a_resync_hint_has_a_type_on_each_stream() {
         StreamMessage::MarketsResyncHint(hint) => {
             assert_eq!(hint.meta.type_, "resync_hint");
             assert_eq!(hint.meta.timestamp, Some(1797440000));
+            assert_eq!(hint.meta.timestamp_ms, Some(1797440000123));
             assert_eq!(hint.data.code.as_deref(), Some("history_tail_gap"));
             assert_eq!(hint.data.reason.as_deref(), Some("queue_overflow"));
             let note = hint.data.message.unwrap_or_default();

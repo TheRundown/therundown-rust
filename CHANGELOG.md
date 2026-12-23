@@ -14,6 +14,7 @@ All notable changes to this crate are recorded in this file. The format follows 
 - `AvailableMarket` has `book_count`: with `.include_counts(true)`, the number of sportsbooks that price the market, from `client.markets().available` and `available_by_date`.
 - `resync_hint` is now typed on both streams: `StreamMessage::ResyncHint` (`ResyncHintFrame`) on a multiplexed subscription and `StreamMessage::MarketsResyncHint` (`ResyncHintMessage`) on the markets stream. Before, it arrived as `StreamMessage::Unknown`. It means the server may have missed some price updates, and the connection stays open.
 - `DeltaMeta` has `has_more`: while it is `Some(true)` on `client.events().delta`, `client.v1().events().delta` or `client.v1().events().delta_v2`, more changes are waiting. Send the next request right away.
+- `StreamMeta` has `timestamp_ms`: when the server published the message, in Unix milliseconds. Compare it with your clock to see whether your program keeps up.
 
 ### Changed
 
