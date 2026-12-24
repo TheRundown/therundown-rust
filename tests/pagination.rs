@@ -81,11 +81,10 @@ async fn futures_follow_the_cursor_with_the_same_settings_on_every_page() {
 }
 
 #[tokio::test]
-async fn a_walk_ends_at_a_page_without_items_or_without_a_next_cursor() {
+async fn a_walk_ends_at_a_page_without_a_next_cursor() {
     let json = |body: &str| Reply::json(200, body);
     for (last, walked) in [
-        (page(&[], "never"), vec!["e1"]),
-        (json(r#"{"meta":{"next_cursor":"never"}}"#), vec!["e1"]),
+        (page(&[], ""), vec!["e1"]),
         (json(r#"{"events":[{"event_id":"e2"}]}"#), vec!["e1", "e2"]),
         (
             json(r#"{"meta":{"next_cursor":null},"events":[{"event_id":"e2"}]}"#),
@@ -96,6 +95,38 @@ async fn a_walk_ends_at_a_page_without_items_or_without_a_next_cursor() {
         let futures = client(&server.url).futures().list(4).items();
         assert_eq!(ids(futures).await, walked);
         assert_eq!(server.count(), 2);
+    }
+}
+
+#[tokio::test]
+async fn a_walk_reads_past_an_empty_page_that_has_a_next_cursor() {
+    // The API can leave `events` out of a page or send it empty.
+    for empty in [
+        page(&[], "b"),
+        Reply::json(200, r#"{"meta":{"next_cursor":"b"}}"#),
+    ] {
+        let pages = [("", page(&["e1"], "a")), ("a", empty), ("b", page(&["e2"], ""))];
+        let server = paged("cursor", pages).await;
+        let futures = client(&server.url).futures().list(4).items();
+        assert_eq!(ids(futures).await, ["e1", "e2"]);
+        assert_eq!(queries(&server), ["", "cursor=a", "cursor=b"]);
+    }
+}
+
+#[tokio::test]
+async fn a_walk_of_empty_pages_ends_at_a_cursor_it_has_used() {
+    // The one just used, an older one, and the one it started from.
+    for (start, cursors) in [
+        ("", vec!["", "a", "b", "b"]),
+        ("", vec!["", "a", "b", "a"]),
+        ("a", vec!["a", "b", "a"]),
+        ("a", vec!["a", "a"]),
+    ] {
+        let pages = cursors.windows(2).map(|pair| (pair[0], page(&[], pair[1])));
+        let server = paged("cursor", pages).await;
+        let futures = client(&server.url).futures().list(4).cursor(start).items();
+        assert!(ids(futures).await.is_empty());
+        assert_eq!(server.count(), cursors.len() - 1);
     }
 }
 
@@ -160,6 +191,35 @@ async fn an_events_price_history_is_read_page_by_page() {
         .await;
     assert_eq!(ids, [3, 2, 1]);
     assert_eq!(queries(&server), ["limit=2", "limit=2&cursor=c2"]);
+}
+
+#[tokio::test]
+async fn an_events_price_history_goes_on_past_an_empty_page() {
+    // The API pages the history first and then drops the rows the plan may not see.
+    for empty in [
+        r#"{"meta":{"has_more":true,"next_cursor":"c3"},"history":[]}"#,
+        r#"{"meta":{"has_more":true,"next_cursor":"c3"}}"#,
+    ] {
+        let first = r#"{"meta":{"has_more":true,"next_cursor":"c2"},"history":[{"id":2}]}"#;
+        let last = r#"{"meta":{"has_more":false},"history":[{"id":1}]}"#;
+        let pages = [
+            ("", Reply::json(200, first)),
+            ("c2", Reply::json(200, empty)),
+            ("c3", Reply::json(200, last)),
+        ];
+        let server = paged("cursor", pages).await;
+        let request = client(&server.url).markets().history("e1").limit(2);
+        let ids: Vec<_> = request
+            .items()
+            .map(|item| item.unwrap().id.unwrap())
+            .collect()
+            .await;
+        assert_eq!(ids, [2, 1]);
+        assert_eq!(
+            queries(&server),
+            ["limit=2", "limit=2&cursor=c2", "limit=2&cursor=c3"]
+        );
+    }
 }
 
 #[tokio::test]

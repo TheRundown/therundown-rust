@@ -16,8 +16,9 @@ type PageFuture<T> = Pin<Box<dyn Future<Output = Result<(Vec<T>, String)>> + Sen
 /// returns one.
 ///
 /// Each page is one request, made when the previous page has been read to its end. The walk
-/// stops when a page has no next cursor, has no items, or repeats a cursor it already used. The
-/// first error ends the walk.
+/// stops when a page has no next cursor, or repeats a cursor it already used. An empty page with
+/// a new cursor does not end it: the walk goes on to the next page. The first error ends the
+/// walk.
 ///
 /// Read it with [`next`](Paginator::next):
 ///
@@ -91,7 +92,7 @@ impl<T> Paginator<T> {
                     return Poll::Ready(Some(Err(err)));
                 }
                 Ok((items, next)) => {
-                    if next.is_empty() || items.is_empty() || !self.seen.insert(next.clone()) {
+                    if next.is_empty() || !self.seen.insert(next.clone()) {
                         self.done = true;
                     }
                     self.cursor = next;
