@@ -16,7 +16,12 @@
 //! let stream = client.stream().markets().sport_ids([4]).market_ids([1, 2, 3]).main_line(true).connect().await?;
 //! while let Some(message) = stream.next().await {
 //!     if let StreamMessage::MarketPrice(price) = message? {
-//!         println!("{:?} {:?} {:?}", price.data.event_id, price.data.line, price.data.price);
+//!         let shown = if price.data.closed_at.is_some() {
+//!             "closed" // a closed line keeps its last price
+//!         } else {
+//!             price.data.price.as_deref().unwrap_or("-")
+//!         };
+//!         println!("{:?} {:?} {}", price.data.event_id, price.data.line, shown);
 //!     }
 //! }
 //! # Ok(())
@@ -268,7 +273,14 @@ impl Streams<'_> {
     /// while let Some(message) = stream.next().await {
     ///     match message? {
     ///         StreamMessage::EventsSnapshot(snapshot) => println!("{} events", snapshot.data.events.len()),
-    ///         StreamMessage::MarketPriceDelta(delta) => println!("{:?} {:?}", delta.data.line, delta.data.price),
+    ///         StreamMessage::MarketPriceDelta(delta) => {
+    ///             let shown = if delta.data.closed_at.is_some() {
+    ///                 "closed" // a closed line keeps its last price
+    ///             } else {
+    ///                 delta.data.price.as_deref().unwrap_or("-")
+    ///             };
+    ///             println!("{:?} {}", delta.data.line, shown);
+    ///         }
     ///         _ => {}
     ///     }
     /// }

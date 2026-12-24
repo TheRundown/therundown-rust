@@ -38,7 +38,12 @@ impl fmt::Debug for Raw {
 /// # fn handle(message: StreamMessage) {
 /// match message {
 ///     StreamMessage::MarketPrice(price) => {
-///         println!("{:?} {:?} {:?}", price.data.event_id, price.data.line, price.data.price);
+///         let shown = if price.data.closed_at.is_some() {
+///             "closed" // a closed line keeps its last price
+///         } else {
+///             price.data.price.as_deref().unwrap_or("-")
+///         };
+///         println!("{:?} {:?} {}", price.data.event_id, price.data.line, shown);
 ///     }
 ///     StreamMessage::Usage(usage) => println!("{:?} data points left", usage.data.remaining),
 ///     _ => {}

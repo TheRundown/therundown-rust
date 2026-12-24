@@ -50,9 +50,14 @@ async fn main() -> therundown::Result<()> {
                 );
             }
             StreamMessage::MarketPriceDelta(delta) => {
+                let shown = if delta.data.closed_at.is_some() {
+                    "closed" // a closed line keeps its last price
+                } else {
+                    delta.data.price.as_deref().unwrap_or("-")
+                };
                 println!(
-                    "price: {:?} {:?} {:?} {:?}",
-                    delta.data.event_id, delta.data.market_id, delta.data.line, delta.data.price
+                    "price: {:?} {:?} {:?} {}",
+                    delta.data.event_id, delta.data.market_id, delta.data.line, shown
                 );
                 updates += 1;
                 if updates == 10 {

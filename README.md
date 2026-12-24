@@ -256,12 +256,17 @@ Load prices once, then ask only for what changed since. The first call hands you
     let changes = request.send().await?;
 
     for change in changes.data.deltas.iter().take(10) {
+        let shown = if change.closed_at.is_some() {
+            "closed" // a closed line keeps its last price
+        } else {
+            change.price.as_deref().unwrap_or("-")
+        };
         println!(
-            "{} {:?} {:?} -> {:?}",
+            "{} {:?} {:?} -> {}",
             change.participant_name.as_deref().unwrap_or(""),
             change.line,
             change.previous_price,
-            change.price
+            shown
         );
     }
     println!(
@@ -274,6 +279,8 @@ Load prices once, then ask only for what changed since. The first call hands you
             .unwrap_or(false)
     );
 ```
+
+A row with `closed_at` reports a line that closed. It still carries the last price.
 
 For the next call pass `delta_last_id` and `affiliate_visibility_token` from `changes.data.meta`. While `has_more` is `Some(true)`, more rows are waiting. If `reset_required` is `Some(true)`, load a fresh snapshot and start from its cursor. Start polling from a snapshot only when `snapshot.meta.data_delay_seconds()` is `Some(0)`. To have changes pushed to you instead, use the [WebSocket streams](#websocket-streams).
 
@@ -372,9 +379,14 @@ One message per price change, filtered by sport, event, market and sportsbook:
     while let Some(message) = stream.next().await {
         if let StreamMessage::MarketPrice(price) = message? {
             let update = &price.data;
+            let shown = if update.closed_at.is_some() {
+                "closed" // a closed line keeps its last price
+            } else {
+                update.price.as_deref().unwrap_or("-")
+            };
             println!(
-                "{:?} {:?} {:?} {:?} {:?}",
-                update.event_id, update.market_id, update.affiliate_id, update.line, update.price
+                "{:?} {:?} {:?} {:?} {}",
+                update.event_id, update.market_id, update.affiliate_id, update.line, shown
             );
             count += 1;
             if count == 10 {
@@ -384,6 +396,8 @@ One message per price change, filtered by sport, event, market and sportsbook:
     }
     stream.close().await;
 ```
+
+A closed line keeps its last price, so check `closed_at` first.
 
 When the server may have missed some price updates, this stream delivers a `StreamMessage::MarketsResyncHint` and stays open. Load the current prices over REST. To get every change you missed, read `client.markets().delta(...)` from your checkpoint (see [Catch up on every change](#catch-up-on-every-change)). This stream carries no cursor, so start your checkpoint from a REST events snapshot.
 
@@ -430,9 +444,14 @@ One connection that carries several subscriptions: `Channel::Markets`, `Channel:
                 );
             }
             StreamMessage::MarketPriceDelta(delta) => {
+                let shown = if delta.data.closed_at.is_some() {
+                    "closed" // a closed line keeps its last price
+                } else {
+                    delta.data.price.as_deref().unwrap_or("-")
+                };
                 println!(
-                    "price: {:?} {:?} {:?} {:?}",
-                    delta.data.event_id, delta.data.market_id, delta.data.line, delta.data.price
+                    "price: {:?} {:?} {:?} {}",
+                    delta.data.event_id, delta.data.market_id, delta.data.line, shown
                 );
                 updates += 1;
                 if updates == 10 {

@@ -35,12 +35,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let changes = request.send().await?;
 
     for change in changes.data.deltas.iter().take(10) {
+        let shown = if change.closed_at.is_some() {
+            "closed" // a closed line keeps its last price
+        } else {
+            change.price.as_deref().unwrap_or("-")
+        };
         println!(
-            "{} {:?} {:?} -> {:?}",
+            "{} {:?} {:?} -> {}",
             change.participant_name.as_deref().unwrap_or(""),
             change.line,
             change.previous_price,
-            change.price
+            shown
         );
     }
     println!(
