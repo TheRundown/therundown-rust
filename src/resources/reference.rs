@@ -81,17 +81,18 @@ pub struct ReferenceAffiliatesRequest {
 }
 
 impl ReferenceAffiliatesRequest {
-    /// Optional affiliate expansions: regions and/or sports. Comma-separated values or repeated
-    /// include parameters are accepted.
+    /// `regions` adds the regions of each sportsbook, `sports` its status in each sport. For
+    /// both, send `include=regions,sports`.
     pub fn include(mut self, value: impl IntoIterator<Item = AffiliateInclude>) -> Self {
         self.include = value.into_iter().collect();
         self
     }
 
-    /// One positive sport ID. Scopes each affiliate status to that sport and adds
-    /// status_scope=sport. When a successful lookup has no stored row for the requested sport,
-    /// its scoped status defaults to healthy, including for an unknown positive sport ID. This
-    /// fallback does not prove sport coverage. No sport row is synthesized.
+    /// One sport ID. `status` then tells how each sportsbook is doing in that sport, and each
+    /// entry has `status_scope` set to `sport`. The list always has all sportsbooks. `healthy`
+    /// doesn't mean that a sportsbook covers the sport: one without a status of its own there is
+    /// `healthy` too, even for a sport ID that doesn't exist. An empty value, `0`, text, or more
+    /// than one ID returns `400`.
     pub fn sport_id(mut self, value: i64) -> Self {
         self.sport_id = Some(value);
         self
@@ -130,17 +131,18 @@ pub struct ReferenceSportsbooksRequest {
 }
 
 impl ReferenceSportsbooksRequest {
-    /// Optional affiliate expansions: regions and/or sports. Comma-separated values or repeated
-    /// include parameters are accepted.
+    /// `regions` adds the regions of each sportsbook, `sports` its status in each sport. For
+    /// both, send `include=regions,sports`.
     pub fn include(mut self, value: impl IntoIterator<Item = AffiliateInclude>) -> Self {
         self.include = value.into_iter().collect();
         self
     }
 
-    /// One positive sport ID. Scopes each affiliate status to that sport and adds
-    /// status_scope=sport. When a successful lookup has no stored row for the requested sport,
-    /// its scoped status defaults to healthy, including for an unknown positive sport ID. This
-    /// fallback does not prove sport coverage. No sport row is synthesized.
+    /// One sport ID. `status` then tells how each sportsbook is doing in that sport, and each
+    /// entry has `status_scope` set to `sport`. The list always has all sportsbooks. `healthy`
+    /// doesn't mean that a sportsbook covers the sport: one without a status of its own there is
+    /// `healthy` too, even for a sport ID that doesn't exist. An empty value, `0`, text, or more
+    /// than one ID returns `400`.
     pub fn sport_id(mut self, value: i64) -> Self {
         self.sport_id = Some(value);
         self

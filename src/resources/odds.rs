@@ -28,8 +28,8 @@ impl Odds<'_> {
     /// higher","upgrade_url":"/pricing/api"}. Each entry in all costs one data point; best is not
     /// charged a second time.
     ///
-    /// - `event_id`: the unique event ID.
-    /// - `market_id`: market ID to price.
+    /// - `event_id`: the `event_id` of the game, from any list of events. Required.
+    /// - `market_id`: the market to compare, by its ID. Required.
     ///
     /// `GET /api/v2/odds/best-line`. Optional parameters are methods on the request this returns.
     pub fn best_line(&self, event_id: impl Into<String>, market_id: i64) -> OddsBestLineRequest {
@@ -61,8 +61,8 @@ impl Odds<'_> {
     /// higher","upgrade_url":"/pricing/api"}. Each entry in all costs one data point; best is not
     /// charged a second time.
     ///
-    /// - `event_id`: the unique event ID.
-    /// - `market_id`: market ID to price.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
+    /// - `market_id`: the market to compare, by its ID. Required.
     ///
     /// `GET /api/v2/events/{eventID}/odds/best-line`. Optional parameters are methods on the
     /// request this returns.
@@ -101,8 +101,9 @@ impl Odds<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `date`: event date in YYYY-MM-DD format or Unix epoch timestamp.
-    /// - `market_id`: market ID to price.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
+    /// - `market_id`: the market to compare, by its ID. Required.
     ///
     /// `GET /api/v2/sports/{sportID}/odds/best-lines/{date}`. Optional parameters are methods on
     /// the request this returns.
@@ -139,7 +140,7 @@ impl Odds<'_> {
     /// API denial is {"error":"Fair-value consensus requires Ultra plan or
     /// higher","upgrade_url":"/pricing/api"}; web denial uses Pro and /pricing/plans.
     ///
-    /// - `event_id`: required event identifier.
+    /// - `event_id`: the `event_id` of the game, from any list of events. Required.
     ///
     /// `GET /api/v2/odds/consensus`. Optional parameters are methods on the request this returns.
     pub fn consensus(&self, event_id: impl Into<String>) -> OddsConsensusRequest {
@@ -173,7 +174,7 @@ impl Odds<'_> {
     /// API denial is {"error":"Fair-value consensus requires Ultra plan or
     /// higher","upgrade_url":"/pricing/api"}; web denial uses Pro and /pricing/plans.
     ///
-    /// - `event_id`: event identifier.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/odds/consensus`. Optional parameters are methods on the
     /// request this returns.
@@ -210,7 +211,8 @@ impl Odds<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `date`: event date as YYYY-MM-DD or Unix epoch timestamp.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
     ///
     /// `GET /api/v2/sports/{sportID}/odds/consensus/{date}`. Optional parameters are methods on
     /// the request this returns.
@@ -249,7 +251,7 @@ impl Odds<'_> {
     /// totals, player props, and 3-way markets). Served from an event-driven in-memory engine
     /// (meta.source=memory). Authenticate with X-TheRundown-Key (recommended) or key=.
     ///
-    /// - `event_id`: required event identifier.
+    /// - `event_id`: the `event_id` of the game, from any list of events. Required.
     ///
     /// `GET /api/v2/odds/dislocations`. Optional parameters are methods on the request this
     /// returns.
@@ -283,7 +285,7 @@ impl Odds<'_> {
     /// (moneyline, spread, total, halves/quarters, team totals, player props, and 3-way). Served
     /// from an event-driven in-memory engine (meta.source=memory).
     ///
-    /// - `event_id`: canonical V2 event identifier.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/odds/dislocations`. Optional parameters are methods on the
     /// request this returns.
@@ -319,7 +321,8 @@ impl Odds<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `date`: target slate date in YYYY-MM-DD format.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
     ///
     /// `GET /api/v2/sports/{sportID}/odds/dislocations/{date}`. Optional parameters are methods
     /// on the request this returns.
@@ -375,7 +378,7 @@ impl Odds<'_> {
     /// returned result rows; repeated prices nested within a bulk best-line row are not counted
     /// again. Results are ordered by move_bps descending, then updated_at descending.
     ///
-    /// - `sport_id`: required positive sport or league ID.
+    /// - `sport_id`: the sport ID. Required.
     ///
     /// `GET /api/v2/odds/steamers`. Optional parameters are methods on the request this returns.
     pub fn steamers(&self, sport_id: i64) -> OddsSteamersRequest {
@@ -403,7 +406,8 @@ impl Odds<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `date`: event date as YYYY-MM-DD or Unix epoch timestamp.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
     ///
     /// `GET /api/v2/sports/{sportID}/odds/steamers/{date}`. Optional parameters are methods on
     /// the request this returns.
@@ -430,9 +434,9 @@ impl Odds<'_> {
     /// returned result rows; repeated prices nested within a bulk best-line row are not counted
     /// again.
     ///
-    /// - `sport_id`: required positive sport or league ID.
-    /// - `affiliate_id`: required positive affiliate ID of the target book to compare with its
-    ///   peers.
+    /// - `sport_id`: the sport ID. Required.
+    /// - `affiliate_id`: the sportsbook whose prices you want to compare with the others, by its
+    ///   ID. Required.
     ///
     /// `GET /api/v2/odds/outliers`. Optional parameters are methods on the request this returns.
     pub fn outliers(&self, sport_id: i64, affiliate_id: i64) -> OddsOutliersRequest {
@@ -470,9 +474,10 @@ impl Odds<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `date`: event date as YYYY-MM-DD or Unix epoch timestamp.
-    /// - `affiliate_id`: required positive affiliate ID of the target book to compare with its
-    ///   peers.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
+    /// - `affiliate_id`: the sportsbook whose prices you want to compare with the others, by its
+    ///   ID. Required.
     ///
     /// `GET /api/v2/sports/{sportID}/odds/outliers/{date}`. Optional parameters are methods on
     /// the request this returns.
@@ -572,84 +577,86 @@ pub struct OddsBestLineRequest {
 }
 
 impl OddsBestLineRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Initial/exact period ID, default 0 (full game). Presence is authoritative: supplying
-    /// period_id=0, an empty value, or an invalid value prevents live-twin fallback;
-    /// empty/invalid input retains the existing parser default 0. Only when this parameter is
-    /// omitted, include_live is not literal false, and the fully filtered original result is
-    /// empty may the handler retry a declared live-market twin.
+    /// Period of the market. Without it, the route looks at the full game (`0`). A market on a
+    /// part of the game needs its own period: for the first-half moneyline (`market_id=4`), send
+    /// `1`. For a game in progress, leave `period_id` out: when the route finds no open price, it
+    /// answers from the in-play version of the market. With `period_id`, even `0` or an empty
+    /// value, it looks only at that period.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
     }
 
-    /// Participant to price. Without it, all participants are ranked together, and `best` can be
+    /// Only this team, player, or result. Without it, all are ranked together, and `best` can be
     /// either side. On a moneyline that is usually the underdog.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
-    /// restrict the type.
+    /// Only teams (`1`), players (`2`), or results (`3`). `0` or no value means all.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Exact market participant row to price.
+    /// Only this side of the market in this game, by the `market_participant_id` that each price
+    /// in the answer has.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
     }
 
-    /// Use over or under to rank total-style markets by bettor-favorable line before price.
+    /// Which number comes first on a total. Without it, or with `under`, the highest does. With
+    /// `over`, the lowest does, so send it when you look for an Over. Between equal numbers, the
+    /// better price comes first. It does not filter: prices for both sides come back.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
-    /// the URL yourself, send that as `%2B3.5`. Omit to allow main-line ranking.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
+    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Omit to allow
+    /// main-line ranking.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Include alternate and extended lines. Default: false.
+    /// Set to `true` to compare alternate lines too. Default: false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Sportsbook affiliate IDs to include.
+    /// IDs of the sportsbooks to compare. Without it, you get every sportsbook in your plan.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Maximum ranked prices to return. Every side of the market counts, so the default of 25 can
-    /// leave out sportsbooks. To rank one side, add `participant_id`. To get more rows, raise
-    /// `limit`.
+    /// How many ranked prices to return, 25 by default. Every side of the market counts, so 25
+    /// can leave out sportsbooks. To rank one side, add `participant_id`. A value above 100
+    /// counts as 100. A value below 1, or one that isn't a whole number, counts as 25.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
     }
 
-    /// After the requested market/period yields no eligible prices, allow an automatic retry
-    /// against its catalog-declared live market twin only when period_id is entirely absent. Only
-    /// literal false disables this retry. Does not combine base and live prices, replace a
-    /// nonempty base result, or bypass sportsbook, participant, alternate-line, delay, prop or
-    /// live-odds entitlements. Default: true.
+    /// Set it to `false` to leave out in-play prices. By default, when the route finds no open
+    /// price and the request has no `period_id`, it answers from the in-play version of the
+    /// market. An answer never mixes the two. Each price names its own `market_id` and
+    /// `period_id`, and `meta.warnings` says when the in-play version was used. The limits of
+    /// your plan and all other filters still apply.
     pub fn include_live(mut self, value: bool) -> Self {
         self.include_live = Some(value);
         self
@@ -711,84 +718,86 @@ pub struct OddsBestLineForEventRequest {
 }
 
 impl OddsBestLineForEventRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Initial/exact period ID, default 0 (full game). Presence is authoritative: supplying
-    /// period_id=0, an empty value, or an invalid value prevents live-twin fallback;
-    /// empty/invalid input retains the existing parser default 0. Only when this parameter is
-    /// omitted, include_live is not literal false, and the fully filtered original result is
-    /// empty may the handler retry a declared live-market twin.
+    /// Period of the market. Without it, the route looks at the full game (`0`). A market on a
+    /// part of the game needs its own period: for the first-half moneyline (`market_id=4`), send
+    /// `1`. For a game in progress, leave `period_id` out: when the route finds no open price, it
+    /// answers from the in-play version of the market. With `period_id`, even `0` or an empty
+    /// value, it looks only at that period.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
     }
 
-    /// Participant to price. Without it, all participants are ranked together, and `best` can be
+    /// Only this team, player, or result. Without it, all are ranked together, and `best` can be
     /// either side. On a moneyline that is usually the underdog.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
-    /// restrict the type.
+    /// Only teams (`1`), players (`2`), or results (`3`). `0` or no value means all.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Exact market participant row to price.
+    /// Only this side of the market in this game, by the `market_participant_id` that each price
+    /// in the answer has.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
     }
 
-    /// Use over or under to rank total-style markets by bettor-favorable line before price.
+    /// Which number comes first on a total. Without it, or with `under`, the highest does. With
+    /// `over`, the lowest does, so send it when you look for an Over. Between equal numbers, the
+    /// better price comes first. It does not filter: prices for both sides come back.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
-    /// the URL yourself, send that as `%2B3.5`. Omit to allow main-line ranking.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
+    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Omit to allow
+    /// main-line ranking.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Include alternate and extended lines. Default: false.
+    /// Set to `true` to compare alternate lines too. Default: false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Sportsbook affiliate IDs to include.
+    /// IDs of the sportsbooks to compare. Without it, you get every sportsbook in your plan.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Maximum ranked prices to return. Every side of the market counts, so the default of 25 can
-    /// leave out sportsbooks. To rank one side, add `participant_id`. To get more rows, raise
-    /// `limit`.
+    /// How many ranked prices to return, 25 by default. Every side of the market counts, so 25
+    /// can leave out sportsbooks. To rank one side, add `participant_id`. A value above 100
+    /// counts as 100. A value below 1, or one that isn't a whole number, counts as 25.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
     }
 
-    /// After the requested market/period yields no eligible prices, allow an automatic retry
-    /// against its catalog-declared live market twin only when period_id is entirely absent. Only
-    /// literal false disables this retry. Does not combine base and live prices, replace a
-    /// nonempty base result, or bypass sportsbook, participant, alternate-line, delay, prop or
-    /// live-odds entitlements. Default: true.
+    /// Set it to `false` to leave out in-play prices. By default, when the route finds no open
+    /// price and the request has no `period_id`, it answers from the in-play version of the
+    /// market. An answer never mixes the two. Each price names its own `market_id` and
+    /// `period_id`, and `meta.warnings` says when the in-play version was used. The limits of
+    /// your plan and all other filters still apply.
     pub fn include_live(mut self, value: bool) -> Self {
         self.include_live = Some(value);
         self
@@ -853,86 +862,95 @@ pub struct OddsBestLinesRequest {
 }
 
 impl OddsBestLinesRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Market period. Defaults to the full-game period.
+    /// Period of the market. The default, `0`, is the full game. A market on a part of the game
+    /// needs its own period: for the first-half moneyline (`market_id=4`), send `1`. For games in
+    /// progress, ask for the in-play market with its period, for example `market_id=41` and
+    /// `period_id=7`.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
     }
 
-    /// Optional participant to price across all events on the date.
+    /// Only this team, player, or result, in every game of the day.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
-    /// restrict the type.
+    /// Only teams (`1`), players (`2`), or results (`3`). `0` or no value means all.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Exact market participant row to price.
+    /// Only this side of the market in this game, by the `market_participant_id` that each price
+    /// in the answer has.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
     }
 
-    /// Use over or under to rank total-style markets by bettor-favorable line before price.
+    /// Which number comes first on a total. Without it, or with `under`, the highest does. With
+    /// `over`, the lowest does, so send it when you look for an Over. Between equal numbers, the
+    /// better price comes first. It does not filter: prices for both sides come back.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
-    /// the URL yourself, send that as `%2B3.5`. Omit to rank main lines by bettor-favorable line,
-    /// then price.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
+    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Omit to rank main
+    /// lines by bettor-favorable line, then price.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Include alternate and extended lines in the ranking pool. Default: false.
+    /// Set to `true` to compare alternate lines too. Default: false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Sportsbook affiliate IDs to include.
+    /// IDs of the sportsbooks to compare. Without it, you get every sportsbook in your plan.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Include ranked matching prices under each best-line row. Default: false.
+    /// Set to `true` to list the next best prices under each row too. `all_limit` sets how many.
+    /// Default: false.
     pub fn include_all(mut self, value: bool) -> Self {
         self.include_all = Some(value);
         self
     }
 
-    /// Maximum ranked prices per best-line row when include_all=true. Default: 5.
+    /// How many ranked prices each row lists with `include_all=true`, 5 by default. A value above
+    /// 25 counts as 25. A value below 1, or one that isn't a whole number, counts as 5.
     pub fn all_limit(mut self, value: i64) -> Self {
         self.all_limit = Some(value);
         self
     }
 
-    /// Maximum raw price rows to inspect before grouping. Default: 10000.
+    /// How many prices the route reads before it looks for the best ones, 10000 by default. With
+    /// a small number, rows and better prices can be missing. A value above 20000 counts as
+    /// 20000. A value below 1, or one that isn't a whole number, counts as 10000.
     pub fn sample_limit(mut self, value: i64) -> Self {
         self.sample_limit = Some(value);
         self
     }
 
-    /// Maximum best-line rows to return. Default: 250.
+    /// How many rows to return, 250 by default. A value above 1000 counts as 1000. A value below
+    /// 1, or one that isn't a whole number, counts as 250.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1012,98 +1030,98 @@ pub struct OddsConsensusRequest {
 }
 
 impl OddsConsensusRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Prematch two-way market ID. Defaults to 1 (moneyline); a live market is rejected.
+    /// A pre-match market with two sides. The default is `1`, the moneyline. An in-play market
+    /// returns `400`.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Period ID; omitted or malformed uses 0 (full game). Default: 0.
+    /// Period of the market. Without it, or with an invalid value, the route uses the full game
+    /// (`0`). A market on a part of the game needs its own period: for the first-half moneyline
+    /// (`market_id=4`), send `1`. Default: 0.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
-    /// the URL yourself, send that as `%2B3.5`.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
+    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Consider alternate/extended lines when no exact line is specified; malformed values use
-    /// false. Default: false.
+    /// Set to `true` to look at alternate lines too. Has no effect when you send `line`. Default:
+    /// false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Positive affiliate IDs, intersected with the caller's allowed books. Invalid or blank list
-    /// entries are ignored.
+    /// IDs of the sportsbooks to use. Without it, you get every sportsbook in your plan. Entries
+    /// that are empty or not a number are ignored.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Method to remove sportsbook margin. Unsupported values return 400. Default: power.
+    /// How to take the sportsbook's margin out of its prices. An unknown value returns `400`.
+    /// Default: power.
     pub fn devig(mut self, value: DevigMethod) -> Self {
         self.devig = Some(value);
         self
     }
 
-    /// Minimum independent books. Missing/invalid/below 3 uses 3; values above 20 are capped at
-    /// 20. Default: 3.
+    /// How many independent sportsbooks a consensus needs, 3 by default. A value above 20 counts
+    /// as 20. A value below 3, or one that isn't a whole number, counts as 3.
     pub fn min_books(mut self, value: i64) -> Self {
         self.min_books = Some(value);
         self
     }
 
-    /// Include accepted book contributions and excluded-book reasons. Default: true.
+    /// Whether to list the sportsbooks that the fair value uses, and why others were left out.
+    /// Default: true.
     pub fn include_books(mut self, value: bool) -> Self {
         self.include_books = Some(value);
         self
     }
 
-    /// Include exchange-price dislocation cross-checks; exchanges do not vote in the sportsbook
-    /// core. Default: true.
+    /// Whether to compare the prices of exchanges with the fair value too. The fair value itself
+    /// never uses exchange prices. Default: true.
     pub fn include_exchanges(mut self, value: bool) -> Self {
         self.include_exchanges = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
@@ -1169,98 +1187,98 @@ pub struct OddsConsensusForEventRequest {
 }
 
 impl OddsConsensusForEventRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Prematch two-way market ID. Defaults to 1 (moneyline); a live market is rejected.
+    /// A pre-match market with two sides. The default is `1`, the moneyline. An in-play market
+    /// returns `400`.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Period ID; omitted or malformed uses 0 (full game). Default: 0.
+    /// Period of the market. Without it, or with an invalid value, the route uses the full game
+    /// (`0`). A market on a part of the game needs its own period: for the first-half moneyline
+    /// (`market_id=4`), send `1`. Default: 0.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
-    /// the URL yourself, send that as `%2B3.5`.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
+    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Consider alternate/extended lines when no exact line is specified; malformed values use
-    /// false. Default: false.
+    /// Set to `true` to look at alternate lines too. Has no effect when you send `line`. Default:
+    /// false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Positive affiliate IDs, intersected with the caller's allowed books. Invalid or blank list
-    /// entries are ignored.
+    /// IDs of the sportsbooks to use. Without it, you get every sportsbook in your plan. Entries
+    /// that are empty or not a number are ignored.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Method to remove sportsbook margin. Unsupported values return 400. Default: power.
+    /// How to take the sportsbook's margin out of its prices. An unknown value returns `400`.
+    /// Default: power.
     pub fn devig(mut self, value: DevigMethod) -> Self {
         self.devig = Some(value);
         self
     }
 
-    /// Minimum independent books. Missing/invalid/below 3 uses 3; values above 20 are capped at
-    /// 20. Default: 3.
+    /// How many independent sportsbooks a consensus needs, 3 by default. A value above 20 counts
+    /// as 20. A value below 3, or one that isn't a whole number, counts as 3.
     pub fn min_books(mut self, value: i64) -> Self {
         self.min_books = Some(value);
         self
     }
 
-    /// Include accepted book contributions and excluded-book reasons. Default: true.
+    /// Whether to list the sportsbooks that the fair value uses, and why others were left out.
+    /// Default: true.
     pub fn include_books(mut self, value: bool) -> Self {
         self.include_books = Some(value);
         self
     }
 
-    /// Include exchange-price dislocation cross-checks; exchanges do not vote in the sportsbook
-    /// core. Default: true.
+    /// Whether to compare the prices of exchanges with the fair value too. The fair value itself
+    /// never uses exchange prices. Default: true.
     pub fn include_exchanges(mut self, value: bool) -> Self {
         self.include_exchanges = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
@@ -1329,11 +1347,10 @@ pub struct OddsConsensusByDateRequest {
 }
 
 impl OddsConsensusByDateRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -1349,101 +1366,104 @@ impl OddsConsensusByDateRequest {
         self
     }
 
-    /// Prematch two-way market ID. Defaults to 1 (moneyline); a live market is rejected.
+    /// A pre-match market with two sides. The default is `1`, the moneyline. An in-play market
+    /// returns `400`.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Period ID; omitted or malformed uses 0 (full game). Default: 0.
+    /// Period of the market. Without it, or with an invalid value, the route uses the full game
+    /// (`0`). A market on a part of the game needs its own period: for the first-half moneyline
+    /// (`market_id=4`), send `1`. Default: 0.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
-    /// the URL yourself, send that as `%2B3.5`.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
+    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Consider alternate/extended lines when no exact line is specified; malformed values use
-    /// false. Default: false.
+    /// Set to `true` to look at alternate lines too. Has no effect when you send `line`. Default:
+    /// false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Positive affiliate IDs, intersected with the caller's allowed books. Invalid or blank list
-    /// entries are ignored.
+    /// IDs of the sportsbooks to use. Without it, you get every sportsbook in your plan. Entries
+    /// that are empty or not a number are ignored.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Method to remove sportsbook margin. Unsupported values return 400. Default: power.
+    /// How to take the sportsbook's margin out of its prices. An unknown value returns `400`.
+    /// Default: power.
     pub fn devig(mut self, value: DevigMethod) -> Self {
         self.devig = Some(value);
         self
     }
 
-    /// Minimum independent books. Missing/invalid/below 3 uses 3; values above 20 are capped at
-    /// 20. Default: 3.
+    /// How many independent sportsbooks a consensus needs, 3 by default. A value above 20 counts
+    /// as 20. A value below 3, or one that isn't a whole number, counts as 3.
     pub fn min_books(mut self, value: i64) -> Self {
         self.min_books = Some(value);
         self
     }
 
-    /// Include accepted book contributions and excluded-book reasons. Default: false.
+    /// Whether to list the sportsbooks that the fair value uses, and why others were left out.
+    /// Default: false.
     pub fn include_books(mut self, value: bool) -> Self {
         self.include_books = Some(value);
         self
     }
 
-    /// Include exchange-price dislocation cross-checks; exchanges do not vote in the sportsbook
-    /// core. Default: true.
+    /// Whether to compare the prices of exchanges with the fair value too. The fair value itself
+    /// never uses exchange prices. Default: true.
     pub fn include_exchanges(mut self, value: bool) -> Self {
         self.include_exchanges = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
     }
 
-    /// Parsed by the shared query helper but ignored for consensus; both opposing sides must be
-    /// retained. Do not use this as a consensus selector.
+    /// Has no effect on this route. A consensus always compares all sides of the market.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
     }
 
-    /// Raw candidate read cap. Missing/invalid/below 1 uses 10000; capped at 20000. Default:
-    /// 10000.
+    /// How many prices the route reads, 10000 by default. With a small number, rows can be
+    /// missing. A value above 20000 counts as 20000. A value below 1, or one that isn't a whole
+    /// number, counts as 10000.
     pub fn sample_limit(mut self, value: i64) -> Self {
         self.sample_limit = Some(value);
         self
     }
 
-    /// Maximum consensus rows. Missing/invalid/below 1 uses 250; capped at 1000. Default: 250.
+    /// How many rows to return, 250 by default. A value above 1000 counts as 1000. A value below
+    /// 1, or one that isn't a whole number, counts as 250.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1514,23 +1534,27 @@ pub struct OddsDislocationsRequest {
 }
 
 impl OddsDislocationsRequest {
-    /// Odds representation for REST prices (american, decimal, fractional, probability). Default:
-    /// american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes). `posted_price`
+    /// always stays American. `posted_decimal` and `posted_implied_probability` give the same
+    /// price in the other two forms.
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Optional prematch market ID. Omit to scan all prematch markets (moneyline, spread, total,
-    /// halves/quarters, team totals, player props, and 3-way); live markets are rejected with
-    /// 400.
+    /// A pre-match market. Without it, the route looks at all of them: moneyline, spread, total,
+    /// halves, quarters, team totals, player props, and three-way. An in-play market returns
+    /// `400`.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Optional non-live period ID (0 is full game). Omit to scan all non-live periods; live
-    /// periods are rejected with 400.
+    /// The period of the market. `0` is the full game. Without it, the route looks at all
+    /// pre-match periods. An in-play period returns `400`.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
@@ -1538,33 +1562,37 @@ impl OddsDislocationsRequest {
 
     /// Exact line to match. Keeps only the rows at this line; both sides are still priced, also
     /// when the other side has another line. Positive spreads need their plus sign, such as
-    /// `+3.5`. If you write the URL yourself, send that as `%2B3.5`.
+    /// `+3.5`, and a pick'em is `+0`. If you write the URL yourself, send that as `%2B3.5` or
+    /// `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Consider alternate/extended lines when no exact line is specified. Default: false.
+    /// Set to `true` to look at alternate lines too. Has no effect when you send `line`. Default:
+    /// false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Positive affiliate IDs. Keeps only the rows of these venues. Fair value is still priced
-    /// from every eligible sportsbook, so one exchange alone returns its rows.
+    /// Sportsbook IDs. Keeps only the rows of these sportsbooks and exchanges. The fair value
+    /// still comes from every eligible sportsbook, so you can ask for one exchange alone.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Target venue class to score against sportsbook fair consensus. Defaults to exchange.
+    /// Whose prices to compare with the fair value: `exchange` (default), `sportsbook`, or `all`.
+    /// An unknown value returns `400`.
     pub fn venue_type(mut self, value: VenueType) -> Self {
         self.venue_type = Some(value);
         self
     }
 
-    /// Minimum positive probability dislocation in basis points (non-negative integer). Defaults
-    /// to 50.
+    /// The smallest difference in probability to list, in hundredths of a percentage point: `50`,
+    /// the default, is half a percentage point. Takes whole numbers from 0; anything else returns
+    /// `400`.
     pub fn min_edge_bps(mut self, value: i64) -> Self {
         self.min_edge_bps = Some(value);
         self
@@ -1578,28 +1606,30 @@ impl OddsDislocationsRequest {
         self
     }
 
-    /// Ranking order for returned dislocations. Defaults to edge (dislocation_bps descending).
+    /// What comes first: the largest difference (`edge`, the default), the highest expected value
+    /// (`ev`), or the highest estimated profit (`profit`). An unknown value returns `400`.
     pub fn sort(mut self, value: DislocationSort) -> Self {
         self.sort = Some(value);
         self
     }
 
-    /// Method to remove sportsbook margin. Unsupported values return 400. Default: power.
+    /// How to take the sportsbook's margin out of its prices. An unknown value returns `400`.
+    /// Default: power.
     pub fn devig(mut self, value: DevigMethod) -> Self {
         self.devig = Some(value);
         self
     }
 
-    /// Minimum independent books required for consensus. Missing/invalid/below 3 uses 3; values
-    /// above 20 are capped at 20. Default: 3.
+    /// How many independent sportsbooks a consensus needs, 3 by default. A value above 20 counts
+    /// as 20. A value below 3, or one that isn't a whole number, counts as 3.
     pub fn min_books(mut self, value: i64) -> Self {
         self.min_books = Some(value);
         self
     }
 
-    /// Maximum dislocation rows to return. Missing/invalid/below 1 uses 250; capped at 1000.
-    /// `meta.as_of` is the newest of all matching rows, also the ones past the limit. Default:
-    /// 250.
+    /// How many rows to return, 250 by default. A value above 1000 counts as 1000. A value below
+    /// 1, or one that isn't a whole number, counts as 250. `meta.as_of` is the newest of all
+    /// matching rows, also the ones past the limit.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1663,22 +1693,27 @@ pub struct OddsDislocationsForEventRequest {
 }
 
 impl OddsDislocationsForEventRequest {
-    /// Odds representation for REST prices (american, decimal, fractional, probability). Default:
-    /// american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes). `posted_price`
+    /// always stays American. `posted_decimal` and `posted_implied_probability` give the same
+    /// price in the other two forms.
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Optional prematch market ID. Omit to scan all prematch markets (moneyline, spread, total,
-    /// halves/quarters, team totals, player props, and 3-way); live markets return 400.
+    /// A pre-match market. Without it, the route looks at all of them: moneyline, spread, total,
+    /// halves, quarters, team totals, player props, and three-way. An in-play market returns
+    /// `400`.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Optional non-live period ID (0 is full game). Omit to scan all non-live periods; live
-    /// periods return 400.
+    /// The period of the market. `0` is the full game. Without it, the route looks at all
+    /// pre-match periods. An in-play period returns `400`.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
@@ -1686,32 +1721,37 @@ impl OddsDislocationsForEventRequest {
 
     /// Exact line to match. Keeps only the rows at this line; both sides are still priced, also
     /// when the other side has another line. Positive spreads need their plus sign, such as
-    /// `+3.5`. If you write the URL yourself, send that as `%2B3.5`.
+    /// `+3.5`, and a pick'em is `+0`. If you write the URL yourself, send that as `%2B3.5` or
+    /// `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Consider alternate/extended lines when no exact line is specified. Default: false.
+    /// Set to `true` to look at alternate lines too. Has no effect when you send `line`. Default:
+    /// false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Positive affiliate IDs. Keeps only the rows of these venues. Fair value is still priced
-    /// from every eligible sportsbook, so one exchange alone returns its rows.
+    /// Sportsbook IDs. Keeps only the rows of these sportsbooks and exchanges. The fair value
+    /// still comes from every eligible sportsbook, so you can ask for one exchange alone.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Target venue class to score against sportsbook fair consensus. Defaults to exchange.
+    /// Whose prices to compare with the fair value: `exchange` (default), `sportsbook`, or `all`.
+    /// An unknown value returns `400`.
     pub fn venue_type(mut self, value: VenueType) -> Self {
         self.venue_type = Some(value);
         self
     }
 
-    /// Minimum positive probability dislocation in basis points. Defaults to 50.
+    /// The smallest difference in probability to list, in hundredths of a percentage point: `50`,
+    /// the default, is half a percentage point. Takes whole numbers from 0; anything else returns
+    /// `400`.
     pub fn min_edge_bps(mut self, value: i64) -> Self {
         self.min_edge_bps = Some(value);
         self
@@ -1725,26 +1765,30 @@ impl OddsDislocationsForEventRequest {
         self
     }
 
-    /// Ranking order for returned dislocations (edge, ev, profit). Defaults to edge.
+    /// What comes first: the largest difference (`edge`, the default), the highest expected value
+    /// (`ev`), or the highest estimated profit (`profit`). An unknown value returns `400`.
     pub fn sort(mut self, value: DislocationSort) -> Self {
         self.sort = Some(value);
         self
     }
 
-    /// Method to remove sportsbook margin. Default: power.
+    /// How to take the sportsbook's margin out of its prices. An unknown value returns `400`.
+    /// Default: power.
     pub fn devig(mut self, value: DevigMethod) -> Self {
         self.devig = Some(value);
         self
     }
 
-    /// Minimum independent books required for consensus (3..20). Defaults to 3.
+    /// How many independent sportsbooks a consensus needs, 3 by default. A value above 20 counts
+    /// as 20. A value below 3, or one that isn't a whole number, counts as 3.
     pub fn min_books(mut self, value: i64) -> Self {
         self.min_books = Some(value);
         self
     }
 
-    /// Maximum dislocation rows to return (1..1000). Defaults to 250. `meta.as_of` is the newest
-    /// of all matching rows, also the ones past the limit.
+    /// How many rows to return, 250 by default. A value above 1000 counts as 1000. A value below
+    /// 1, or one that isn't a whole number, counts as 250. `meta.as_of` is the newest of all
+    /// matching rows, also the ones past the limit.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1823,22 +1867,27 @@ impl OddsDislocationsByDateRequest {
         self
     }
 
-    /// Odds representation for REST prices (american, decimal, fractional, probability). Default:
-    /// american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes). `posted_price`
+    /// always stays American. `posted_decimal` and `posted_implied_probability` give the same
+    /// price in the other two forms.
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Optional prematch market ID. Omit to scan all prematch markets (moneyline, spread, total,
-    /// halves/quarters, team totals, player props, and 3-way); live markets return 400.
+    /// A pre-match market. Without it, the route looks at all of them: moneyline, spread, total,
+    /// halves, quarters, team totals, player props, and three-way. An in-play market returns
+    /// `400`.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Optional non-live period ID (0 is full game). Omit to scan all non-live periods; live
-    /// periods return 400.
+    /// The period of the market. `0` is the full game. Without it, the route looks at all
+    /// pre-match periods. An in-play period returns `400`.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
@@ -1846,32 +1895,37 @@ impl OddsDislocationsByDateRequest {
 
     /// Exact line to match. Keeps only the rows at this line; both sides are still priced, also
     /// when the other side has another line. Positive spreads need their plus sign, such as
-    /// `+3.5`. If you write the URL yourself, send that as `%2B3.5`.
+    /// `+3.5`, and a pick'em is `+0`. If you write the URL yourself, send that as `%2B3.5` or
+    /// `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Consider alternate/extended lines when no exact line is specified. Default: false.
+    /// Set to `true` to look at alternate lines too. Has no effect when you send `line`. Default:
+    /// false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Positive affiliate IDs. Keeps only the rows of these venues. Fair value is still priced
-    /// from every eligible sportsbook, so one exchange alone returns its rows.
+    /// Sportsbook IDs. Keeps only the rows of these sportsbooks and exchanges. The fair value
+    /// still comes from every eligible sportsbook, so you can ask for one exchange alone.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Target venue class to score against sportsbook fair consensus. Defaults to exchange.
+    /// Whose prices to compare with the fair value: `exchange` (default), `sportsbook`, or `all`.
+    /// An unknown value returns `400`.
     pub fn venue_type(mut self, value: VenueType) -> Self {
         self.venue_type = Some(value);
         self
     }
 
-    /// Minimum positive probability dislocation in basis points. Defaults to 50.
+    /// The smallest difference in probability to list, in hundredths of a percentage point: `50`,
+    /// the default, is half a percentage point. Takes whole numbers from 0; anything else returns
+    /// `400`.
     pub fn min_edge_bps(mut self, value: i64) -> Self {
         self.min_edge_bps = Some(value);
         self
@@ -1885,19 +1939,22 @@ impl OddsDislocationsByDateRequest {
         self
     }
 
-    /// Ranking order for returned dislocations (edge, ev, profit). Defaults to edge.
+    /// What comes first: the largest difference (`edge`, the default), the highest expected value
+    /// (`ev`), or the highest estimated profit (`profit`). An unknown value returns `400`.
     pub fn sort(mut self, value: DislocationSort) -> Self {
         self.sort = Some(value);
         self
     }
 
-    /// Method to remove sportsbook margin. Default: power.
+    /// How to take the sportsbook's margin out of its prices. An unknown value returns `400`.
+    /// Default: power.
     pub fn devig(mut self, value: DevigMethod) -> Self {
         self.devig = Some(value);
         self
     }
 
-    /// Minimum independent books required for consensus (3..20). Defaults to 3.
+    /// How many independent sportsbooks a consensus needs, 3 by default. A value above 20 counts
+    /// as 20. A value below 3, or one that isn't a whole number, counts as 3.
     pub fn min_books(mut self, value: i64) -> Self {
         self.min_books = Some(value);
         self
@@ -1909,8 +1966,9 @@ impl OddsDislocationsByDateRequest {
         self
     }
 
-    /// Maximum dislocation rows to return (1..1000). Defaults to 250. `meta.as_of` is the newest
-    /// of all matching rows, also the ones past the limit.
+    /// How many rows to return, 250 by default. A value above 1000 counts as 1000. A value below
+    /// 1, or one that isn't a whole number, counts as 250. `meta.as_of` is the newest of all
+    /// matching rows, also the ones past the limit.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -2000,17 +2058,17 @@ pub struct OddsSteamersRequest {
 }
 
 impl OddsSteamersRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Event date as YYYY-MM-DD or Unix epoch timestamp. Omit for today, interpreted with offset.
+    /// The day, as `YYYY-MM-DD`. Without it, you get today. `offset` sets when the day begins.
+    /// Without `offset`, it begins at midnight UTC.
     pub fn date(mut self, value: impl Into<String>) -> Self {
         self.date = Some(value.into());
         self
@@ -2026,22 +2084,22 @@ impl OddsSteamersRequest {
         self
     }
 
-    /// Lookback in minutes. Omitted, malformed or below 1 uses 5; values above 120 are capped at
-    /// 120. A busy sport reaches the limit of 5,000 prices sooner. Default: 5.
+    /// How many minutes to look back, 5 by default. A value above 120 counts as 120. A value
+    /// below 1, or one that isn't a whole number, counts as 5.
     pub fn window_minutes(mut self, value: i64) -> Self {
         self.window_minutes = Some(value);
         self
     }
 
-    /// Positive affiliate IDs, intersected with the caller's allowed books. Invalid or blank list
-    /// entries are ignored.
+    /// IDs of the sportsbooks to use. Without it, you get every sportsbook in your plan. Entries
+    /// that are empty or not a number are ignored.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Maximum returned rows. Omitted, malformed or below 1 uses 25; values above 100 are capped
-    /// at 100. Default: 25.
+    /// How many rows to return, 25 by default. A value above 100 counts as 100. A value below 1,
+    /// or one that isn't a whole number, counts as 25.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -2090,11 +2148,10 @@ pub struct OddsSteamersByDateRequest {
 }
 
 impl OddsSteamersByDateRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -2110,22 +2167,22 @@ impl OddsSteamersByDateRequest {
         self
     }
 
-    /// Lookback in minutes. Omitted, malformed or below 1 uses 5; values above 120 are capped at
-    /// 120. A busy sport reaches the limit of 5,000 prices sooner. Default: 5.
+    /// How many minutes to look back, 5 by default. A value above 120 counts as 120. A value
+    /// below 1, or one that isn't a whole number, counts as 5.
     pub fn window_minutes(mut self, value: i64) -> Self {
         self.window_minutes = Some(value);
         self
     }
 
-    /// Positive affiliate IDs, intersected with the caller's allowed books. Invalid or blank list
-    /// entries are ignored.
+    /// IDs of the sportsbooks to use. Without it, you get every sportsbook in your plan. Entries
+    /// that are empty or not a number are ignored.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Maximum returned rows. Omitted, malformed or below 1 uses 25; values above 100 are capped
-    /// at 100. Default: 25.
+    /// How many rows to return, 25 by default. A value above 100 counts as 100. A value below 1,
+    /// or one that isn't a whole number, counts as 25.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -2187,17 +2244,17 @@ pub struct OddsOutliersRequest {
 }
 
 impl OddsOutliersRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Event date as YYYY-MM-DD or Unix epoch timestamp. Omit for today, interpreted with offset.
+    /// The day, as `YYYY-MM-DD`. Without it, you get today. `offset` sets when the day begins.
+    /// Without `offset`, it begins at midnight UTC.
     pub fn date(mut self, value: impl Into<String>) -> Self {
         self.date = Some(value.into());
         self
@@ -2213,83 +2270,87 @@ impl OddsOutliersRequest {
         self
     }
 
-    /// Optional positive market ID. When supplied,
-    /// period/participant/line/side/include_alternates filters below apply.
+    /// The market to look at, by its ID. Without it, the route looks at all markets, alternate
+    /// lines included, and the filters for period, participant, and line have no effect.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Period ID; omitted or malformed uses 0 (full game). Applied only when market_id is
-    /// supplied. Default: 0.
+    /// Period of the market, used only with `market_id`. Without it, or with an invalid value,
+    /// the route uses the full game (`0`). A market on a part of the game needs its own period:
+    /// for the first-half moneyline (`market_id=4`), send `1`. Default: 0.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
     }
 
-    /// Optional exact participant ID. 0 or omission does not restrict participant. Applied only
-    /// when market_id is supplied.
+    /// Only this team, player, or result. `0` or no value means all. Works only with `market_id`.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
-    /// restrict the type. Applied only when market_id is supplied.
+    /// Only teams (`1`), players (`2`), or results (`3`). `0` or no value means all. Works only
+    /// with `market_id`.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Optional exact market participant ID. Applied only when market_id is supplied.
+    /// Only this side of the market in one game, by its `market_participant_id`. Works only with
+    /// `market_id`.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
     }
 
-    /// Use over or under to rank total lines from the bettor's perspective; omit for price-only
-    /// selection. Applied only when market_id is supplied.
+    /// Has no effect on this route.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
-    /// the URL yourself, send that as `%2B3.5`. Applied only when market_id is supplied.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
+    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Applied only when
+    /// market_id is supplied.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Consider alternate/extended lines when no exact line is specified; malformed values use
-    /// false. Applied only when market_id is supplied. Default: false.
+    /// Set to `true` to look at alternate lines too. Works only with `market_id`: without it,
+    /// they are always included. Has no effect when you send `line`. Default: false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Positive affiliate IDs, intersected with the caller's allowed books. Invalid or blank list
-    /// entries are ignored.
+    /// IDs of the sportsbooks to use. Without it, you get every sportsbook in your plan. Entries
+    /// that are empty or not a number are ignored.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Minimum eligible peer prices. Omitted, malformed or below 1 uses 2. Default: 2.
+    /// How many other sportsbooks need a price, 2 by default. A value below 1, or one that isn't
+    /// a whole number, counts as 2. With only two, one odd price moves the average a lot, and
+    /// such rows often come first. Send 5 or more for a steadier comparison.
     pub fn min_peers(mut self, value: i64) -> Self {
         self.min_peers = Some(value);
         self
     }
 
-    /// Maximum target-book candidates read before ranking. Omitted, malformed or below 1 uses
-    /// 1000; capped at 5000. Default: 1000.
+    /// How many prices of the sportsbook the route reads before it ranks them, 1000 by default.
+    /// With a small number, rows can be missing. A value above 5000 counts as 5000. A value below
+    /// 1, or one that isn't a whole number, counts as 1000.
     pub fn sample_limit(mut self, value: i64) -> Self {
         self.sample_limit = Some(value);
         self
     }
 
-    /// Maximum returned rows. Omitted, malformed or below 1 uses 25; values above 100 are capped
-    /// at 100. Default: 25.
+    /// How many rows to return, 25 by default. A value above 100 counts as 100. A value below 1,
+    /// or one that isn't a whole number, counts as 25.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -2358,11 +2419,10 @@ pub struct OddsOutliersByDateRequest {
 }
 
 impl OddsOutliersByDateRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -2378,83 +2438,87 @@ impl OddsOutliersByDateRequest {
         self
     }
 
-    /// Optional positive market ID. When supplied,
-    /// period/participant/line/side/include_alternates filters below apply.
+    /// The market to look at, by its ID. Without it, the route looks at all markets, alternate
+    /// lines included, and the filters for period, participant, and line have no effect.
     pub fn market_id(mut self, value: i64) -> Self {
         self.market_id = Some(value);
         self
     }
 
-    /// Period ID; omitted or malformed uses 0 (full game). Applied only when market_id is
-    /// supplied. Default: 0.
+    /// Period of the market, used only with `market_id`. Without it, or with an invalid value,
+    /// the route uses the full game (`0`). A market on a part of the game needs its own period:
+    /// for the first-half moneyline (`market_id=4`), send `1`. Default: 0.
     pub fn period_id(mut self, value: i64) -> Self {
         self.period_id = Some(value);
         self
     }
 
-    /// Optional exact participant ID. 0 or omission does not restrict participant. Applied only
-    /// when market_id is supplied.
+    /// Only this team, player, or result. `0` or no value means all. Works only with `market_id`.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Numeric participant type: `1` team, `2` player, `3` result. `0` or omission does not
-    /// restrict the type. Applied only when market_id is supplied.
+    /// Only teams (`1`), players (`2`), or results (`3`). `0` or no value means all. Works only
+    /// with `market_id`.
     pub fn participant_type(mut self, value: i64) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Optional exact market participant ID. Applied only when market_id is supplied.
+    /// Only this side of the market in one game, by its `market_participant_id`. Works only with
+    /// `market_id`.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
     }
 
-    /// Use over or under to rank total lines from the bettor's perspective; omit for price-only
-    /// selection. Applied only when market_id is supplied.
+    /// Has no effect on this route.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
-    /// the URL yourself, send that as `%2B3.5`. Applied only when market_id is supplied.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
+    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Applied only when
+    /// market_id is supplied.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Consider alternate/extended lines when no exact line is specified; malformed values use
-    /// false. Applied only when market_id is supplied. Default: false.
+    /// Set to `true` to look at alternate lines too. Works only with `market_id`: without it,
+    /// they are always included. Has no effect when you send `line`. Default: false.
     pub fn include_alternates(mut self, value: bool) -> Self {
         self.include_alternates = Some(value);
         self
     }
 
-    /// Positive affiliate IDs, intersected with the caller's allowed books. Invalid or blank list
-    /// entries are ignored.
+    /// IDs of the sportsbooks to use. Without it, you get every sportsbook in your plan. Entries
+    /// that are empty or not a number are ignored.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Minimum eligible peer prices. Omitted, malformed or below 1 uses 2. Default: 2.
+    /// How many other sportsbooks need a price, 2 by default. A value below 1, or one that isn't
+    /// a whole number, counts as 2. With only two, one odd price moves the average a lot, and
+    /// such rows often come first. Send 5 or more for a steadier comparison.
     pub fn min_peers(mut self, value: i64) -> Self {
         self.min_peers = Some(value);
         self
     }
 
-    /// Maximum target-book candidates read before ranking. Omitted, malformed or below 1 uses
-    /// 1000; capped at 5000. Default: 1000.
+    /// How many prices of the sportsbook the route reads before it ranks them, 1000 by default.
+    /// With a small number, rows can be missing. A value above 5000 counts as 5000. A value below
+    /// 1, or one that isn't a whole number, counts as 1000.
     pub fn sample_limit(mut self, value: i64) -> Self {
         self.sample_limit = Some(value);
         self
     }
 
-    /// Maximum returned rows. Omitted, malformed or below 1 uses 25; values above 100 are capped
-    /// at 100. Default: 25.
+    /// How many rows to return, 25 by default. A value above 100 counts as 100. A value below 1,
+    /// or one that isn't a whole number, counts as 25.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -2511,8 +2575,8 @@ pub struct OddsParlayBookRequest {
 }
 
 impl OddsParlayBookRequest {
-    /// Additional comma-separated affiliate filter read by the shared access filter. Intersects
-    /// body affiliate_ids and plan-allowed books; omit to use only body/plan filters.
+    /// Sportsbook IDs. You rarely need it, because the request body has `affiliate_ids` too. If
+    /// you send both, only sportsbooks in both lists count.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -2550,8 +2614,8 @@ pub struct OddsBestParlayBookRequest {
 }
 
 impl OddsBestParlayBookRequest {
-    /// Additional comma-separated affiliate filter read by the shared access filter. Intersects
-    /// body affiliate_ids and plan-allowed books; omit to use only body/plan filters.
+    /// Sportsbook IDs. You rarely need it, because the request body has `affiliate_ids` too. If
+    /// you send both, only sportsbooks in both lists count.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self

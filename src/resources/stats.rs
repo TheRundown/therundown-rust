@@ -58,7 +58,7 @@ impl Stats<'_> {
     /// plan. Production statistics use the key's game, season, history and live-stat
     /// capabilities; see [Stats Access](https://docs.therundown.io/guides/stats-access).
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/stats`. Optional parameters are methods on the request this
     /// returns.
@@ -77,12 +77,12 @@ impl Stats<'_> {
     ///
     /// Returns player game statistics grouped by player for one event. Each group carries the
     /// player identity once and event-specific completion metadata; use this for an event box
-    /// score. Authenticate server-side using X-TheRundown-Key, or the legacy key query parameter.
-    /// Availability, bookmaker/period filters, history depth and data delay follow the API key's
-    /// plan. Production statistics use the key's game, season, history and live-stat
-    /// capabilities; see [Stats Access](https://docs.therundown.io/guides/stats-access).
+    /// score. Only players who have stats in the game are listed: see [Players missing from the
+    /// box
+    /// score](https://docs.therundown.io/guides/scores-and-results#players-missing-from-the-box-score).
+    /// Authenticate server-side using X-TheRundown-Key, or the legacy key query parameter.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/players/stats`. Optional parameters are methods on the
     /// request this returns.
@@ -184,8 +184,7 @@ pub struct StatsForEventRequest {
 }
 
 impl StatsForEventRequest {
-    /// Statistic definition IDs, in requested order; only the first 12 nonempty IDs are used.
-    /// Takes precedence over the legacy stat_ids alias.
+    /// Stat IDs. Only the first 12 count. `GET /api/v2/stats` lists the IDs.
     pub fn stats_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.stats_ids = value.into_iter().collect();
         self
@@ -197,7 +196,8 @@ impl StatsForEventRequest {
         self
     }
 
-    /// Legacy alias of stats_ids. Used only when stats_ids is absent; at most 12 nonempty IDs.
+    /// Older name of `stats_ids`. Used only when `stats_ids` is missing. Only the first 12 IDs
+    /// count.
     pub fn stat_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.stat_ids = value.into_iter().collect();
         self
@@ -240,21 +240,20 @@ pub struct StatsPlayersForEventRequest {
 }
 
 impl StatsPlayersForEventRequest {
-    /// Statistic definition IDs, in requested order; only the first 12 nonempty IDs are used.
-    /// Takes precedence over the legacy stat_ids alias.
+    /// Stat IDs. Only the first 12 count. `GET /api/v2/stats` lists the IDs.
     pub fn stats_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.stats_ids = value.into_iter().collect();
         self
     }
 
-    /// Player IDs. Only the first six nonempty IDs are used; omit to include all matching
-    /// players.
+    /// Player IDs. Only the first 6 count. Without it, you get all players.
     pub fn player_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.player_ids = value.into_iter().collect();
         self
     }
 
-    /// Legacy alias of stats_ids. Used only when stats_ids is absent; at most 12 nonempty IDs.
+    /// Older name of `stats_ids`. Used only when `stats_ids` is missing. Only the first 12 IDs
+    /// count.
     pub fn stat_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.stat_ids = value.into_iter().collect();
         self

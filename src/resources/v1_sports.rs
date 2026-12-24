@@ -352,71 +352,66 @@ pub struct V1SportsScheduleRequest {
 }
 
 impl V1SportsScheduleRequest {
-    /// Maximum schedule entries per page; defaults to 50. Values above 500 are clamped to 500;
-    /// non-numeric or less-than-one values fall back to 50.
+    /// How many games to return on one page, 50 by default. A value above 500 counts as 500. A
+    /// value below 1, or one that isn't a whole number, counts as 50.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
     }
 
-    /// Optional season year stored on the event (which can differ from calendar year). Omit for
-    /// all season years.
+    /// Only games of this season, by its year. The season's year can differ from the calendar
+    /// year.
     pub fn season_year(mut self, value: i64) -> Self {
         self.season_year = Some(value);
         self
     }
 
-    /// Optional season type ID from /api/v1/season_types. Omit for all season types.
+    /// Only games of this season type. `GET /api/v1/season_types` lists the IDs.
     pub fn season_type_id(mut self, value: i64) -> Self {
         self.season_type_id = Some(value);
         self
     }
 
-    /// Inclusive event-start bound in YYYY-MM-DD form when no cursor is supplied; defaults to
-    /// current time. An invalid value falls back to current time. Ignored when last_event_uuid is
-    /// supplied.
+    /// The first day, as `YYYY-MM-DD`. Without it, or with a wrong value, the list begins now.
+    /// Has no effect together with `last_event_uuid`.
     pub fn from(mut self, value: impl Into<String>) -> Self {
         self.from = Some(value.into());
         self
     }
 
-    /// Optional normalized team ID; keeps events where this is either the away or home team.
+    /// Only games of this team, at home or away.
     pub fn team_id(mut self, value: i64) -> Self {
         self.team_id = Some(value);
         self
     }
 
-    /// Exclusive UUID cursor from the last schedule row of the previous page. Use the same sort
-    /// and filters on subsequent pages.
+    /// For the next page, send the `event_uuid` of the last game on this page. Keep `sort` and
+    /// the filters the same.
     pub fn last_event_uuid(mut self, value: impl Into<String>) -> Self {
         self.last_event_uuid = Some(value.into());
         self
     }
 
-    /// Schedule order in event-UUID order. Use asc for later events or desc for earlier events.
-    /// Omitted defaults to asc; only desc selects descending order.
+    /// `asc`, the default, goes forward in time, `desc` goes back. Any other value counts as
+    /// `asc`.
     pub fn sort(mut self, value: SortOrder) -> Self {
         self.sort = Some(value);
         self
     }
 
-    /// Filter events where either normalized team belongs to this conference ID. Omit for all
-    /// conferences.
+    /// Only games with at least one team from this conference.
     pub fn conference_id(mut self, value: i64) -> Self {
         self.conference_id = Some(value);
         self
     }
 
-    /// Filter events where either normalized team belongs to this division ID. Omit for all
-    /// divisions.
+    /// Only games with at least one team from this division.
     pub fn division_id(mut self, value: i64) -> Self {
         self.division_id = Some(value);
         self
     }
 
-    /// Optional expansions. Repeat `include` for combinations (for example
-    /// `include=teams&include=all_periods`); comma-separated combinations are not parsed by this
-    /// legacy handler. Adds away_team_detail and home_team_detail for normalized teams.
+    /// `teams` adds `away_team_detail` and `home_team_detail`.
     pub fn include(mut self, value: impl IntoIterator<Item = ScheduleInclude>) -> Self {
         self.include = value.into_iter().collect();
         self
