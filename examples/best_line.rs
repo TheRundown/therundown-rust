@@ -1,4 +1,5 @@
-//! Prints the best available moneyline price for an upcoming game, across sportsbooks.
+//! Prints the best available moneyline price on the home team of an upcoming game, across
+//! sportsbooks.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -19,14 +20,27 @@ async fn main() -> therundown::Result<()> {
         .event_status(["STATUS_SCHEDULED"])
         .send()
         .await?;
-    let Some(event_id) = schedule.data.events.first().and_then(|e| e.event_id.as_deref()) else {
+    let Some(event) = schedule.data.events.first() else {
         println!("no upcoming games today");
         return Ok(());
     };
+    let event_id = event.event_id.as_deref().unwrap_or_default();
+    let home = event.teams.iter().find(|team| team.is_home == Some(true));
 
-    let best = client.odds().best_line_for_event(event_id, 1).send().await?;
+    // Without participant_id both teams are ranked together.
+    let best = client
+        .odds()
+        .best_line_for_event(event_id, 1)
+        .participant_id(home.and_then(|team| team.team_id).unwrap_or_default())
+        .send()
+        .await?;
     if let Some(top) = &best.data.best {
-        println!("best: {:?} at {:?}", top.price, top.affiliate_name);
+        println!(
+            "best on {:?}: {:?} at {:?}",
+            home.and_then(|team| team.name.as_deref()),
+            top.price,
+            top.affiliate_name
+        );
     }
     for price in &best.data.all {
         println!(
