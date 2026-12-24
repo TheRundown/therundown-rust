@@ -445,7 +445,9 @@ pub struct MarketLinePriceResponse {
     /// before the close.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<NumberOrString>,
-    /// Change from previous price.
+    /// The last change of the price: the new American number minus the old one. A move from
+    /// `+100` to `-110` is `-210`. Left out when the price has never changed, and sometimes after
+    /// the line was closed or opened again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price_delta: Option<f64>,
     /// Whether this is the primary/main line.
@@ -490,10 +492,11 @@ pub struct MarketLinesResponse {
     /// true, the participant usually carries the selection.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
-    /// Display label identifying the selected outcome on this line.
+    /// Not sent today. The side is in the participant's `name`, or in `value`, for example `Over
+    /// 14.5`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<String>,
-    /// Handicap or threshold attached to the selection.
+    /// Not sent today. The number is in `value`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handicap: Option<String>,
     /// Prices keyed by affiliate ID.
@@ -547,7 +550,8 @@ pub struct MarketResponse {
     /// Market definition identifier returned by the markets directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_id: Option<i64>,
-    /// Id sportsbook lines; omitted when that segment has no data.
+    /// The part of the game that this market is for: `0` is the full game, `7` the full game in
+    /// play. See all [period IDs](https://docs.therundown.io/reference/periods).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<i64>,
     /// Market display name.
@@ -728,16 +732,18 @@ pub struct LiveGameStateBasketball {
     /// Team identifier currently recorded in possession.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub possession_team_id: Option<i64>,
-    /// Remaining home-team timeouts. Not sent yet.
+    /// Remaining home-team timeouts. Sent for some college games.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_timeouts: Option<i64>,
-    /// Remaining away-team timeouts. Not sent yet.
+    /// Remaining away-team timeouts. Sent for some college games.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_timeouts: Option<i64>,
-    /// Whether the home team is currently in the bonus. Not sent yet.
+    /// Whether the home team is currently in the bonus. Sent for the NBA and for some college
+    /// games. In college games, use it only if `home_timeouts` is there too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_in_bonus: Option<bool>,
-    /// Whether the away team is currently in the bonus. Not sent yet.
+    /// Whether the away team is currently in the bonus. Sent for the NBA and for some college
+    /// games. In college games, use it only if `home_timeouts` is there too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_in_bonus: Option<bool>,
 }
@@ -750,10 +756,12 @@ pub struct LiveGameStateHockey {
     /// Team identifier currently recorded in possession.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub possession_team_id: Option<i64>,
-    /// Skater strength situation (e.g. even strength, power play). Not sent yet.
+    /// Skaters of both teams, larger number first: `5v5`, `5v4`, `5v3`, `4v4`, `4v3` or `3v3`.
+    /// Sent while the game is in play. Right after a penalty, while the clock is stopped, it can
+    /// briefly say `5v3` instead of `5v4`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strength: Option<String>,
-    /// Team identifier currently on a power play, when applicable. Not sent yet.
+    /// Identifier of the team on the power play. Omitted when neither team has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub power_play_team_id: Option<i64>,
     /// Recorded home shots on goal.
@@ -873,14 +881,16 @@ pub struct LiveGameState {
     /// `top` or `bot` in baseball, and `half` at halftime in basketball. Omitted otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub half_indicator: Option<String>,
-    /// Clock display string. Omitted when inapplicable or not yet known.
+    /// Clock display string, for example `12:00`. The last minute of an NBA quarter shows tenths
+    /// instead, for example `5.3`. Omitted when inapplicable or not yet known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_clock: Option<String>,
-    /// The same clock in seconds. Omitted when inapplicable or not yet known.
+    /// The same clock in whole seconds, rounded down. Omitted when inapplicable or not yet known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_seconds: Option<i64>,
-    /// Whether the clock has been observed running. Sent for football and soccer. Basketball and
-    /// hockey games usually omit it until the game is over, when it is `false`.
+    /// Whether the clock has been observed running. Sent for football, soccer, the NBA, and many
+    /// college basketball games. In the NBA it is `false` during a stoppage. In college games it
+    /// can still be `true` then. Hockey games omit it until the game is over, when it is `false`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_running: Option<bool>,
     /// When this clock value was observed, separate from the state row's updated_at.
@@ -1137,7 +1147,7 @@ pub struct BestLineResponse {
     /// Total quotes for this period.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<BestTotal>,
-    /// Period-specific best lines keyed by period name.
+    /// Not returned today. To compare another period, send `period`.
     #[serde(
         deserialize_with = "crate::values::map",
         skip_serializing_if = "HashMap::is_empty"
@@ -1334,9 +1344,9 @@ pub struct DeltaMeta {
     /// (HTTP 409, no changes). After a 409, replace retained state from a new snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset_required: Option<bool>,
-    /// Sent only by the event delta endpoints. `true` when the response reached its limit and
-    /// more changes are waiting after `delta_last_id`: send the next request right away. `false`
-    /// when you are caught up.
+    /// `true` when the response reached its limit and more changes are waiting after
+    /// `delta_last_id`: send the next request right away. `false` when you are caught up. Event
+    /// lists do not send this field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_more: Option<bool>,
 }
@@ -1709,7 +1719,10 @@ pub struct OpeningPricesMarket {
     /// Display name of the market.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_name: Option<String>,
-    /// Keyed by participant_id:line composite key.
+    /// The opening prices of each side and line. The key has two parts, such as `26999903:+1.5`
+    /// or `45046225:Over 14.5`. The second part is the line, and only the key has it. On a
+    /// moneyline, it is the name. The first part is the market participant ID, not the
+    /// `participant_id`: that one is in the entry.
     #[serde(
         deserialize_with = "crate::values::map",
         skip_serializing_if = "HashMap::is_empty"
@@ -1858,7 +1871,9 @@ pub struct MarketDeltaMeta {
     /// Number of records reported for this response.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<i64>,
-    /// If true, there are more results: poll again immediately with the returned delta_last_id.
+    /// `true` when there is more to read after `delta_last_id`: send the next request right away.
+    /// Go by this, not by the number of changes. One request looks through at most 1,000,000 IDs
+    /// of the feed, so with narrow filters a response can be empty and still say `true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_more: Option<bool>,
     /// Opaque enabled-sportsbook visibility token. Retain it with the snapshot and pass it to
@@ -1978,12 +1993,11 @@ pub struct OddsDiscoveryMeta {
     /// Lookback window used for steamer detection.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_minutes: Option<i64>,
-    /// True when the newest included price update is more than 15 minutes old; quiet books can
-    /// still have valid unchanged prices.
+    /// `true` when the newest price change in the answer is more than 15 minutes old. Left out
+    /// otherwise. A sportsbook that rarely changes its prices can still be right.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stale: Option<bool>,
-    /// Diagnostic notices about fallback reads, unavailable data or the age of the returned
-    /// prices. Empty results may be accompanied by a warning.
+    /// Notes on the answer, for example that its prices are old. Left out when there are none.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -2042,7 +2056,8 @@ pub struct OddsPrice {
     /// Raw implied win probability calculated from the price, as a fraction from 0 to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub implied_probability: Option<f64>,
-    /// Absolute implied-probability movement in basis points.
+    /// How far the last change moved the implied probability, in basis points (100 is 1
+    /// percentage point). Never below zero. Left out when it is `0`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub move_bps: Option<i64>,
     /// Whether this is the source book's current main line for the selection.
@@ -2190,29 +2205,34 @@ pub struct ConsensusContribution {
     /// Display name of the sportsbook or exchange.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_name: Option<String>,
-    /// Independent-pricing cluster key; sister books sharing a pricing feed count as one
-    /// independent vote.
+    /// The group in which this sportsbook counts. Sportsbooks that share a price feed are in one
+    /// group, such as `bovada_bodog`, and only one of them counts. A sportsbook with its own feed
+    /// is a group by itself, such as `affiliate_19`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cluster: Option<String>,
-    /// Source American-odds string for the first opposing side. This diagnostic field is not
-    /// converted by odds_format.
+    /// The price for the first entry of `sides`, always in American odds, whatever you send as
+    /// `odds_format`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_a_price: Option<String>,
-    /// Source American-odds string for the second opposing side. This diagnostic field is not
-    /// converted by odds_format.
+    /// The price for the second entry of `sides`, always in American odds, whatever you send as
+    /// `odds_format`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_b_price: Option<String>,
-    /// De-vigged probability assigned by this book to the first side.
+    /// This sportsbook's probability for the first entry of `sides`, without its margin, from 0
+    /// to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_a_fair_probability: Option<f64>,
-    /// De-vigged probability assigned by this book to the second side.
+    /// This sportsbook's probability for the second entry of `sides`, without its margin, from 0
+    /// to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_b_fair_probability: Option<f64>,
-    /// This book's two-way margin in basis points.
+    /// This sportsbook's margin in basis points: 1 minus 1 divided by the sum of both implied
+    /// probabilities. With `-110` on both sides, it is `455`, or 4.55%.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hold_bps: Option<i64>,
-    /// Signed difference between this book's first-side fair probability and the peer mean, in
-    /// probability basis points (100 bps = 1 percentage point).
+    /// `side_a_fair_probability` minus the `fair_probability` of the first entry of `sides`, in
+    /// basis points (100 is 1 percentage point). Below zero when this sportsbook thinks the first
+    /// side less likely than the consensus does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deviation_bps: Option<i64>,
     /// UTC timestamp of the source price update.
@@ -2231,14 +2251,20 @@ pub struct ConsensusExcludedBook {
     /// Display name of the sportsbook or exchange.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_name: Option<String>,
-    /// Machine-readable reason the book was excluded.
+    /// Why it doesn't count: `exchange` (exchanges never do), `sister_book` (another sportsbook
+    /// with the same price feed counts), `incomplete_pair` (one side has no price),
+    /// `invalid_price`, `invalid_overround` (the prices have no margin), `excessive_hold` (the
+    /// margin is too high), `devig_failed` (the margin can't be taken out), or `outlier` (too far
+    /// from the others).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// Optional human-readable detail about the exclusion.
+    /// The numbers or the group behind the reason, as text. Sent with `sister_book`,
+    /// `excessive_hold`, and `outlier`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
-    /// Absolute difference from peer consensus, in probability basis points (100 bps = 1
-    /// percentage point).
+    /// Sent with `outlier` only: this sportsbook's fair probability for the first entry of
+    /// `sides` minus the median of the sportsbooks, in basis points (100 is 1 percentage point).
+    /// Below zero when it is lower.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deviation_bps: Option<i64>,
 }
@@ -2254,32 +2280,40 @@ pub struct ConsensusExchange {
     /// Display name of the sportsbook or exchange.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_name: Option<String>,
-    /// Source American-odds string for the first opposing side. This diagnostic field is not
-    /// converted by odds_format.
+    /// The price for the first entry of `sides`, always in American odds, whatever you send as
+    /// `odds_format`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_a_price: Option<String>,
-    /// Source American-odds string for the second opposing side. This diagnostic field is not
-    /// converted by odds_format.
+    /// The price for the second entry of `sides`, always in American odds, whatever you send as
+    /// `odds_format`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_b_price: Option<String>,
-    /// Raw implied probability of the exchange's first-side quote.
+    /// The win probability that `side_a_price` implies, from 0 to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_a_implied_probability: Option<f64>,
-    /// Raw implied probability of the exchange's second-side quote.
+    /// The win probability that `side_b_price` implies, from 0 to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_b_implied_probability: Option<f64>,
-    /// Approximate USD resting-order depth reported for the first exchange side, when available.
+    /// USD size that the exchange reports for `side_a_price`. What it measures depends on the
+    /// exchange, as listed in [Liquidity and max
+    /// stake](https://docs.therundown.io/api-reference/v2/websocket#liquidity-and-max-stake).
+    /// Left out when there is no reading.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_a_liquidity_usd: Option<f64>,
-    /// Approximate USD resting-order depth reported for the second exchange side, when available.
+    /// USD size that the exchange reports for `side_b_price`. What it measures depends on the
+    /// exchange, as listed in [Liquidity and max
+    /// stake](https://docs.therundown.io/api-reference/v2/websocket#liquidity-and-max-stake).
+    /// Left out when there is no reading.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_b_liquidity_usd: Option<f64>,
-    /// Exchange first-side implied probability minus fair sportsbook probability, in basis
-    /// points.
+    /// The `fair_probability` of the first entry of `sides` minus `side_a_implied_probability`,
+    /// in basis points (100 is 1 percentage point). Above zero, the exchange pays more than the
+    /// fair price. Below zero, it pays less. Left out when there is no fair price.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_a_dislocation_bps: Option<i64>,
-    /// Exchange second-side implied probability minus fair sportsbook probability, in basis
-    /// points.
+    /// The `fair_probability` of the second entry of `sides` minus `side_b_implied_probability`,
+    /// in basis points (100 is 1 percentage point). Above zero, the exchange pays more than the
+    /// fair price. Below zero, it pays less. Left out when there is no fair price.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side_b_dislocation_bps: Option<i64>,
     /// UTC timestamp of the source price update.
@@ -2311,55 +2345,58 @@ pub struct ConsensusMarket {
     /// Method used to remove sportsbook margin: power, multiplicative, shin or curve.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub devig_method: Option<String>,
-    /// Number of distinct contributing sportsbook affiliates for this row.
+    /// How many sportsbooks count. Of those that share a price feed, only one does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub book_count: Option<i64>,
-    /// Number of independent pricing clusters contributing after related books sharing a feed are
-    /// collapsed.
+    /// The same number as `book_count`, because only one sportsbook of each price feed counts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub independent_book_count: Option<i64>,
-    /// Number of sportsbook quotes evaluated before exclusions.
+    /// How many sportsbooks and exchanges have a price for this bet, whether they count or not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_books_evaluated: Option<i64>,
-    /// Median two-way sportsbook margin among accepted contributions, in basis points.
+    /// The median margin (`hold_bps`) of the sportsbooks that count, in basis points.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub median_hold_bps: Option<i64>,
-    /// Range of accepted fair probabilities, in basis points.
+    /// The distance between the highest and the lowest fair probability of the sportsbooks that
+    /// count, in basis points.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spread_bps: Option<i64>,
-    /// Standard deviation of accepted fair probabilities, in basis points.
+    /// The standard deviation of the fair probabilities of the sportsbooks that count, in basis
+    /// points.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub std_dev_bps: Option<i64>,
     /// UTC timestamp of the source price update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
-    /// Consensus availability: ok, insufficient independent books, beyond the post-start cutoff,
-    /// or a non-two-way market. Known values: `ok`, `insufficient_books`, `past_prematch_cutoff`,
-    /// `non_two_way`.
+    /// `ok`: there is a fair price. `insufficient_books`: not enough sportsbooks count.
+    /// `past_prematch_cutoff`: the scheduled start was more than 10 minutes ago. `non_two_way`:
+    /// the market doesn't have exactly two sides.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
-    /// Opposing selections in this prematch two-way market; fair values are present when status
-    /// is ok.
+    /// The two sides of the bet. Fields that begin with `side_a` belong to the first entry, those
+    /// with `side_b` to the second. The order doesn't tell you who plays at home. The fair values
+    /// are there only when `status` is `ok`.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
     pub sides: Vec<ConsensusSide>,
-    /// Accepted book contributions, included when include_books=true.
+    /// The sportsbooks that count. For one game, they are left out with `include_books=false`.
+    /// For a whole day, they are sent only with `include_books=true`.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
     pub contributing_books: Vec<ConsensusContribution>,
-    /// Books rejected from the consensus and their rejection reasons, included when
-    /// include_books=true.
+    /// The sportsbooks and exchanges that don't count, and why. Sent when `contributing_books`
+    /// is.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
     pub excluded_books: Vec<ConsensusExcludedBook>,
-    /// Exchange prices compared with the fair sportsbook consensus; exchanges do not vote in the
-    /// sportsbook consensus core.
+    /// The prices of exchanges next to the fair price. They have no influence on it. Left out
+    /// with `include_exchanges=false`.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -2423,7 +2460,10 @@ pub struct DislocationRow {
     /// Stored line value or selection label when present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
-    /// Matched side within the two-way proposition (side_a or side_b).
+    /// Which side of the bet the price is for: `over` or `under`, `yes` or `no`, or a letter
+    /// (`a`, `b`, and `c` in a three-way market). On game totals such as market `3`, `a` is Over
+    /// and `b` is Under. On moneylines and spreads, the letter doesn't tell you the team. Read
+    /// `participant_id` for that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<String>,
     /// Participant identifier for the dislocated side.
@@ -2445,7 +2485,9 @@ pub struct DislocationRow {
     /// Venue classification (exchange or sportsbook).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub venue_type: Option<String>,
-    /// Quoted price at the venue.
+    /// The price at this sportsbook or exchange, always in American odds, whatever you send as
+    /// `odds_format`. `posted_decimal` and `posted_implied_probability` give the same price in
+    /// the other two forms.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub posted_price: Option<String>,
     /// Decimal payout multiplier of the quoted price.
@@ -2460,7 +2502,8 @@ pub struct DislocationRow {
     /// Fair decimal odds (1 / fair_probability).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fair_decimal: Option<f64>,
-    /// Fair American price corresponding to fair_probability.
+    /// The fair price that belongs to `fair_probability`, in American odds or in the format you
+    /// send as `odds_format`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fair_price: Option<f64>,
     /// Positive probability edge in basis points.
@@ -2654,7 +2697,8 @@ pub struct OutlierPrice {
     /// Raw implied win probability calculated from the price, as a fraction from 0 to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub implied_probability: Option<f64>,
-    /// Absolute implied-probability movement in basis points.
+    /// How far the last change moved the implied probability, in basis points (100 is 1
+    /// percentage point). Never below zero. Left out when it is `0`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub move_bps: Option<i64>,
     /// Whether this is the source book's current main line for the selection.
@@ -2679,8 +2723,8 @@ pub struct OutlierPrice {
     /// measure is not the de-vigged consensus endpoint.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub consensus_probability: Option<f64>,
-    /// Absolute difference from peer consensus, in probability basis points (100 bps = 1
-    /// percentage point).
+    /// How far this price is from the others: the difference between `implied_probability` and
+    /// `consensus_probability`, in basis points (100 is 1 percentage point). Never below zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deviation_bps: Option<i64>,
     /// Number of matching peer prices used in the outlier calculation.
@@ -3610,12 +3654,10 @@ pub struct AffiliateSportStatus {
     /// Sport identifier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sport_id: Option<i64>,
-    /// Sport health / rollout status; treat unrecognized values as unknown.
+    /// `healthy`, `unhealthy`, or `beta` in this sport. Treat any other value as unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
-    /// UTC timestamp of the effective status change; null when unavailable. During an explicit
-    /// unhealthy whole-book restriction on BetMGM (22), this is the whole-book status-change
-    /// time.
+    /// When the status last changed, in UTC. `null` when that isn't known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<String>,
 }
@@ -3647,17 +3689,16 @@ pub struct Affiliate {
     /// Public website URL for the sportsbook or exchange.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_url: Option<String>,
-    /// Overall book health unless status_scope is sport. Current values are healthy, unhealthy
-    /// and beta; treat unknown values as unknown.
+    /// `healthy`, `unhealthy`, or `beta`, for the sportsbook as a whole. With `sport_id`, it is
+    /// the status in that sport. Treat any other value as unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     /// Present only when sport_id scopes status to one sport.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status_scope: Option<String>,
-    /// Stored per-sport health rows, present only with include=sports. An empty array means no
-    /// stored sport proof, not healthy coverage. Held books (19, 22, 23) remain healthy except
-    /// when an explicit unhealthy whole-book restriction applies to BetMGM (22). Beta
-    /// integrations remain beta.
+    /// The status of this sportsbook in each sport. Sent with `include=sports`. An empty list
+    /// means that no status is stored, not that everything works. See [how to read the
+    /// status](https://docs.therundown.io/reference/sportsbooks#current-integration-status).
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -3958,7 +3999,7 @@ pub struct PublicOddsEvent {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub opening_markets: Vec<PublicOddsOpeningMarket>,
-    /// Whether this event belongs to the limited delayed in-play selection.
+    /// `true` for a game in `meta.in_play_event_ids`. Left out otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub in_play: Option<bool>,
     /// TheRundown event identifier.
@@ -3991,7 +4032,10 @@ pub struct PublicOddsEvent {
     /// Season and fixture metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schedule: Option<Schedule>,
-    /// Matching consensus market rows; an event response may have more than one line.
+    /// The main lines of the sportsbooks in `meta.books`, at least 10 minutes old: pregame
+    /// markets for games that haven't started, and in-play markets for games in
+    /// `meta.in_play_event_ids`. The list is empty for all other games, and while none of these
+    /// sportsbooks has a price.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4769,10 +4813,11 @@ pub struct V1Line {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub teams: Vec<V1LineTeam>,
-    /// Id sportsbook lines; omitted when that segment has no data.
+    /// The part of the game, as a [period ID](https://docs.therundown.io/reference/periods). Sent
+    /// with `include=all_periods`, but not for the full game (`0`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<i64>,
-    /// Description sportsbook lines; omitted when that segment has no data.
+    /// The name of the period, such as `PERIOD_FIRST_HALF`. Sent with `include=all_periods`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_description: Option<String>,
 }

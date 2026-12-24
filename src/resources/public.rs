@@ -75,8 +75,8 @@ impl Public<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `event_id`: event ID present in the cached public schedule; letters, numbers, underscore
-    ///   or hyphen,1 to 64 characters.
+    /// - `event_id`: the `event_id` of a game in the public schedule. Letters, numbers, `_`, and
+    ///   `-`, 64 characters at most.
     ///
     /// `GET /api/v2/public/schedule/{sportID}/events/{eventID}` (no API key needed). Optional
     /// parameters are methods on the request this returns.
@@ -99,7 +99,7 @@ impl Public<'_> {
     /// data feed. No authentication or data-point billing applies. Sport/tournament and book
     /// allowlists are fixed; requesting a wider scope does not expand them.
     ///
-    /// - `tournament`: allowlisted tournament slug; currently only fifa.
+    /// - `tournament`: the name of the tournament. Only `fifa` is available.
     ///
     /// `GET /api/v2/public/tournament/{tournament}` (no API key needed). Optional parameters are
     /// methods on the request this returns.
@@ -124,11 +124,10 @@ pub struct PublicOddsRequest {
 }
 
 impl PublicOddsRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -166,11 +165,8 @@ pub struct PublicScheduleRequest {
 }
 
 impl PublicScheduleRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// This route has no odds, so the format changes nothing. An unknown value returns `400`.
+    /// Default: american.
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -209,11 +205,10 @@ pub struct PublicScheduleEventRequest {
 }
 
 impl PublicScheduleEventRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -256,11 +251,8 @@ pub struct PublicTournamentRequest {
 }
 
 impl PublicTournamentRequest {
-    /// Odds representation for REST prices. Absent or american preserves the existing response.
-    /// Fractional odds are reduced ratio strings; decimal and probability retain each source
-    /// field's number/string type. Probability is a 0..1 fraction. Off-board placeholders
-    /// (including 0 and 0.0001), nulls and nonnumeric sentinel strings stay unchanged. Numeric
-    /// values with absolute value below 100 are not converted. Default: american.
+    /// This route has no odds, so the format changes nothing. An unknown value returns `400`.
+    /// Default: american.
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self

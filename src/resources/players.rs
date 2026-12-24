@@ -22,7 +22,7 @@ impl Players<'_> {
     /// Availability, bookmaker/period filters, history depth and data delay follow the API key's
     /// plan. This endpoint consumes zero data points.
     ///
-    /// - `player_id`: canonical normalized player ID from a players response.
+    /// - `player_id`: the player's ID, from a list of players.
     ///
     /// `GET /api/v2/players/{playerID}`.
     pub fn get(&self, player_id: i64) -> PlayersGetRequest {

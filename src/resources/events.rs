@@ -26,8 +26,8 @@ impl Events<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `date`: caller-local calendar date, formatted YYYY-MM-DD. The offset query parameter
-    ///   sets the day boundary.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
     ///
     /// `GET /api/v2/sports/{sportID}/events/{date}`. Optional parameters are methods on the
     /// request this returns.
@@ -63,8 +63,8 @@ impl Events<'_> {
     /// lines, which can be most of the data points. For a finished day, set line_scope=main and
     /// include_live=false instead, because main_line=true leaves out closed prices.
     ///
-    /// - `date`: caller-local calendar date, formatted YYYY-MM-DD. The offset query parameter
-    ///   sets the day boundary.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
     ///
     /// `GET /api/v2/sports/events/{date}`. Optional parameters are methods on the request this
     /// returns.
@@ -99,7 +99,7 @@ impl Events<'_> {
     /// events, score/state objects and odds cells are metered; use X-Datapoints and
     /// X-Datapoints-Breakdown for the actual response total.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}`. Optional parameters are methods on the request this
     /// returns.
@@ -131,8 +131,8 @@ impl Events<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `date`: caller-local calendar date, formatted YYYY-MM-DD. The offset query parameter
-    ///   sets the day boundary.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
     ///
     /// `GET /api/v2/sports/{sportID}/openers/{date}`. Optional parameters are methods on the
     /// request this returns.
@@ -164,8 +164,8 @@ impl Events<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `date`: caller-local calendar date, formatted YYYY-MM-DD. The offset query parameter
-    ///   sets the day boundary.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
     ///
     /// `GET /api/v2/sports/{sportID}/closing/{date}`. Optional parameters are methods on the
     /// request this returns.
@@ -195,7 +195,7 @@ impl Events<'_> {
     /// Availability, bookmaker/period filters, history depth and data delay follow the API key's
     /// plan.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/openers`. Optional parameters are methods on the request
     /// this returns.
@@ -221,7 +221,7 @@ impl Events<'_> {
     /// depend on your plan. Omit `hide_closed` or use `false` to include currently closed prices
     /// in completed-event snapshots.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/closing`. Optional parameters are methods on the request
     /// this returns.
@@ -242,11 +242,12 @@ impl Events<'_> {
     ///
     /// Returns the best available legacy moneyline, spread and total prices for one event across
     /// the selected enabled sportsbooks and period. Use this one-event comparison when you do not
-    /// need the broader odds-analysis filters. Authenticate server-side using X-TheRundown-Key,
-    /// or the legacy key query parameter. Availability, bookmaker/period filters, history depth
-    /// and data delay follow the API key's plan. Best-line access requires Starter or higher.
+    /// need the broader odds-analysis filters. A market is left out when no selected sportsbook
+    /// has an open line for it. Once a game has started, its pre-match lines are closed and the
+    /// default period usually returns only `event_id`; while the game is in play, send a live
+    /// period such as `period_live_full_game`.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/best-line`. Optional parameters are methods on the request
     /// this returns.
@@ -270,7 +271,7 @@ impl Events<'_> {
     /// count, base runners, possession, and more) is embedded on live event payloads for entitled
     /// keys.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/plays`. Optional parameters are methods on the request this
     /// returns.
@@ -334,11 +335,10 @@ pub struct EventsListRequest {
 }
 
 impl EventsListRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -363,45 +363,45 @@ impl EventsListRequest {
         self
     }
 
-    /// Canonical participant IDs. An absent value leaves the participant filter unset; the
-    /// listing parses at most 99 IDs.
+    /// Comma-separated `participant_id` values, for example of players. Only the first 99 count.
     pub fn participant_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.participant_ids = value.into_iter().collect();
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
-    /// player and result work too. Other values are treated as no type filter.
+    /// Only teams, players, or results: `TYPE_TEAM`, `TYPE_PLAYER`, or `TYPE_RESULT`. The short
+    /// forms `team`, `player`, and `result` work too. Other values are ignored.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Only return main lines (primary odds, not alternates). On opening and closing endpoints,
-    /// this selects main lines in the snapshot. Use history to follow which line was main at each
-    /// timestamp. A live moneyline with only one side on offer is not a main line. Default:
-    /// false.
+    /// Only return open main lines (primary odds, not alternates). Use the price history to see
+    /// which line was the main line at an earlier time. A live moneyline with only one side on
+    /// offer is not a main line. Default: false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
     }
 
-    /// Exclude currently closed lines when `true`. Omit or set `false` to retrieve completed
-    /// historical snapshots; an event can remain when no prices match. Default: false.
+    /// `true` leaves closed prices out. `false` or no value keeps them. Every other value, such
+    /// as `0` or `no`, leaves them out too. A game stays in the answer even when none of its
+    /// prices is left, for example after it has finished. Default: false.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self
     }
 
-    /// Hide events with no market data. Default: false.
+    /// Set to `true`, in lower case, to leave out games for which the answer has no market. Other
+    /// values are ignored. Default: false.
     pub fn hide_no_markets(mut self, value: bool) -> Self {
         self.hide_no_markets = Some(value);
         self
@@ -414,7 +414,7 @@ impl EventsListRequest {
         self
     }
 
-    /// Event status strings to exclude.
+    /// Statuses to leave out, for example `STATUS_CANCELED`. Applied after `event_status`.
     pub fn exclude_status(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.exclude_status = value.into_iter().map(Into::into).collect();
         self
@@ -431,9 +431,10 @@ impl EventsListRequest {
 
     /// The API adds the in-play IDs of [some
     /// markets](https://docs.therundown.io/reference/markets#which-in-play-ids-are-added-for-you)
-    /// to market_ids, for example 41,42,43 for 1,2,3. It does not add them for quarters and most
-    /// player props: request those yourself. Only the literal value false turns this off. In-play
-    /// IDs that you send are kept, and plan live-odds access still applies. Default: true.
+    /// to `market_ids`, for example `41,42,43` for `1,2,3`. It does not add them for quarters and
+    /// most player props: request those yourself. Send `false`, in lower case, to turn this off.
+    /// In-play IDs that you send yourself are kept. In-play prices need a plan with live odds.
+    /// Default: true.
     pub fn include_live(mut self, value: bool) -> Self {
         self.include_live = Some(value);
         self
@@ -514,20 +515,17 @@ pub struct EventsListByDateRequest {
 }
 
 impl EventsListByDateRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Optional comma-separated positive 32-bit sport IDs. Omit or leave blank to request all
-    /// game sports for this date. Whitespace is trimmed and duplicates removed; malformed, zero,
-    /// negative, empty CSV entries or out-of-range IDs return HTTP 400. Competition/futures
-    /// events remain excluded; use the futures endpoints for those.
+    /// Sport IDs. Without it, you get every sport. `0`, a negative number, text, or an empty
+    /// entry returns `400`. Futures are not in this list. For them, use the futures routes.
     pub fn sport_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.sport_ids = value.into_iter().collect();
         self
@@ -543,54 +541,54 @@ impl EventsListByDateRequest {
         self
     }
 
-    /// Market IDs, at most 12. If omitted, use the union of the requested sports' full-game
-    /// defaults: 1,2,3, plus 563 when the selection includes soccer/NHL or sport_ids is omitted.
-    /// Explicit market filters remain restricted by plan entitlements. Auto-added live twins are
-    /// controlled by include_live. A market absent from a sport does not create synthetic prices.
+    /// Market IDs, at most 12. Without it, you get `1,2,3`, and also `563` if the request
+    /// includes a soccer league or the NHL. Markets outside your plan are left out.
+    /// `include_live` decides whether in-play IDs are added.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self
     }
 
-    /// Canonical participant IDs. An absent value leaves the participant filter unset; the
-    /// listing parses at most 99 IDs.
+    /// Comma-separated `participant_id` values, for example of players. Only the first 99 count.
     pub fn participant_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.participant_ids = value.into_iter().collect();
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
-    /// player and result work too. Other values are treated as no type filter.
+    /// Only teams, players, or results: `TYPE_TEAM`, `TYPE_PLAYER`, or `TYPE_RESULT`. The short
+    /// forms `team`, `player`, and `result` work too. Other values are ignored.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Only literal true enables main-line-only prices. Uses the same event snapshot logic as the
-    /// single-sport route; main_line=true takes precedence over line_scope and returns open main
-    /// lines. A live moneyline with only one side on offer is not a main line. Default: false.
+    /// Set to `true`, in lower case, to get only open main lines (primary odds, not alternates).
+    /// `line_scope` then has no effect. Use the price history to see which line was the main line
+    /// at an earlier time. A live moneyline with only one side on offer is not a main line.
+    /// Default: false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
     }
 
-    /// Exclude currently closed lines when `true`. Omit or set `false` to retrieve completed
-    /// historical snapshots; an event can remain when no prices match. Default: false.
+    /// `true` leaves closed prices out. `false` or no value keeps them. Every other value, such
+    /// as `0` or `no`, leaves them out too. A game stays in the answer even when none of its
+    /// prices is left, for example after it has finished. Default: false.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self
     }
 
-    /// Only literal true omits events with no matching returned markets after the requested
-    /// filters. Defaults false.
+    /// Set to `true`, in lower case, to leave out games for which the answer has no market. Other
+    /// values are ignored. Default: false.
     pub fn hide_no_markets(mut self, value: bool) -> Self {
         self.hide_no_markets = Some(value);
         self
@@ -603,7 +601,7 @@ impl EventsListByDateRequest {
         self
     }
 
-    /// Event status strings to exclude.
+    /// Statuses to leave out, for example `STATUS_CANCELED`. Applied after `event_status`.
     pub fn exclude_status(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.exclude_status = value.into_iter().map(Into::into).collect();
         self
@@ -620,9 +618,10 @@ impl EventsListByDateRequest {
 
     /// The API adds the in-play IDs of [some
     /// markets](https://docs.therundown.io/reference/markets#which-in-play-ids-are-added-for-you)
-    /// to market_ids, for example 41,42,43 for 1,2,3. It does not add them for quarters and most
-    /// player props: request those yourself. Only the literal value false turns this off. In-play
-    /// IDs that you send are kept, and plan live-odds access still applies. Default: true.
+    /// to `market_ids`, for example `41,42,43` for `1,2,3`. It does not add them for quarters and
+    /// most player props: request those yourself. Send `false`, in lower case, to turn this off.
+    /// In-play IDs that you send yourself are kept. In-play prices need a plan with live odds.
+    /// Default: true.
     pub fn include_live(mut self, value: bool) -> Self {
         self.include_live = Some(value);
         self
@@ -694,11 +693,10 @@ pub struct EventsGetRequest {
 }
 
 impl EventsGetRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -713,39 +711,38 @@ impl EventsGetRequest {
         self
     }
 
-    /// Canonical participant IDs. An absent value leaves the participant filter unset; the
-    /// listing parses at most 99 IDs.
+    /// Comma-separated `participant_id` values, for example of players. Only the first 99 count.
     pub fn participant_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.participant_ids = value.into_iter().collect();
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
-    /// player and result work too. Other values are treated as no type filter.
+    /// Only teams, players, or results: `TYPE_TEAM`, `TYPE_PLAYER`, or `TYPE_RESULT`. The short
+    /// forms `team`, `player`, and `result` work too. Other values are ignored.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Only return main lines (primary odds, not alternates). On opening and closing endpoints,
-    /// this selects main lines in the snapshot. Use history to follow which line was main at each
-    /// timestamp. A live moneyline with only one side on offer is not a main line. Default:
-    /// false.
+    /// Only return open main lines (primary odds, not alternates). Use the price history to see
+    /// which line was the main line at an earlier time. A live moneyline with only one side on
+    /// offer is not a main line. Default: false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
     }
 
-    /// Exclude currently closed lines when `true`. Omit or set `false` to retrieve completed
-    /// historical snapshots; an event can remain when no prices match. Default: false.
+    /// `true` leaves closed prices out. `false` or no value keeps them. Every other value, such
+    /// as `0` or `no`, leaves them out too. A game stays in the answer even when none of its
+    /// prices is left, for example after it has finished. Default: false.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self
@@ -762,9 +759,10 @@ impl EventsGetRequest {
 
     /// The API adds the in-play IDs of [some
     /// markets](https://docs.therundown.io/reference/markets#which-in-play-ids-are-added-for-you)
-    /// to market_ids, for example 41,42,43 for 1,2,3. It does not add them for quarters and most
-    /// player props: request those yourself. Only the literal value false turns this off. In-play
-    /// IDs that you send are kept, and plan live-odds access still applies. Default: true.
+    /// to `market_ids`, for example `41,42,43` for `1,2,3`. It does not add them for quarters and
+    /// most player props: request those yourself. Send `false`, in lower case, to turn this off.
+    /// In-play IDs that you send yourself are kept. In-play prices need a plan with live odds.
+    /// Default: true.
     pub fn include_live(mut self, value: bool) -> Self {
         self.include_live = Some(value);
         self
@@ -822,11 +820,10 @@ pub struct EventsOpenersRequest {
 }
 
 impl EventsOpenersRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -851,17 +848,20 @@ impl EventsOpenersRequest {
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Only return main lines (primary odds, not alternates). On opening and closing endpoints,
-    /// this selects main lines in the snapshot. Use history to follow which line was main at each
-    /// timestamp. Default: false.
+    /// Select main lines (primary odds, not alternates). On this route, they are the lines that
+    /// are main lines now or were last, not the ones that a sportsbook opened with. If a spread
+    /// opened at `-3.5` and moved to `-1.5`, you get the first price recorded for `-1.5`. For the
+    /// opening spread and total, see [the
+    /// guide](https://docs.therundown.io/guides/historical-odds#the-opening-and-closing-spread-and-total).
+    /// Default: false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
@@ -874,14 +874,15 @@ impl EventsOpenersRequest {
         self
     }
 
-    /// Event status strings to exclude. Applied after `event_status`.
+    /// Statuses to leave out, for example `STATUS_CANCELED`. Applied after `event_status`.
     pub fn exclude_status(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.exclude_status = value.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Exclude currently closed lines when `true`. Omit or set `false` to retrieve completed
-    /// historical snapshots; an event can remain when no prices match. Default: false.
+    /// `true` leaves closed prices out. `false` or no value keeps them. Every other value, such
+    /// as `0` or `no`, leaves them out too. A game stays in the answer even when none of its
+    /// prices is left, for example after it has finished. Default: false.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self
@@ -939,11 +940,10 @@ pub struct EventsClosingRequest {
 }
 
 impl EventsClosingRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -968,17 +968,18 @@ impl EventsClosingRequest {
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Only return main lines (primary odds, not alternates). On opening and closing endpoints,
-    /// this selects main lines in the snapshot. Use history to follow which line was main at each
-    /// timestamp. Default: false.
+    /// Select main lines (primary odds, not alternates). On this route, they are the last main
+    /// lines before the sportsbook closed the market, with their prices at the scheduled start.
+    /// Spreads, totals and team totals of games before September 8, 2026 have no saved main line.
+    /// Default: false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
@@ -991,14 +992,15 @@ impl EventsClosingRequest {
         self
     }
 
-    /// Event status strings to exclude. Applied after `event_status`.
+    /// Statuses to leave out, for example `STATUS_CANCELED`. Applied after `event_status`.
     pub fn exclude_status(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.exclude_status = value.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Exclude currently closed lines when `true`. Omit or set `false` to retrieve completed
-    /// historical snapshots; an event can remain when no prices match. Default: false.
+    /// `true` leaves closed prices out. `false` or no value keeps them. Every other value, such
+    /// as `0` or `no`, leaves them out too. A game stays in the answer even when none of its
+    /// prices is left, for example after it has finished. Default: false.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self
@@ -1052,11 +1054,10 @@ pub struct EventsOpenersForEventRequest {
 }
 
 impl EventsOpenersForEventRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -1071,24 +1072,28 @@ impl EventsOpenersForEventRequest {
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Only return main lines (primary odds, not alternates). On opening and closing endpoints,
-    /// this selects main lines in the snapshot. Use history to follow which line was main at each
-    /// timestamp. Default: false.
+    /// Select main lines (primary odds, not alternates). On this route, they are the lines that
+    /// are main lines now or were last, not the ones that a sportsbook opened with. If a spread
+    /// opened at `-3.5` and moved to `-1.5`, you get the first price recorded for `-1.5`. For the
+    /// opening spread and total, see [the
+    /// guide](https://docs.therundown.io/guides/historical-odds#the-opening-and-closing-spread-and-total).
+    /// Default: false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
     }
 
-    /// Exclude currently closed lines when `true`. Omit or set `false` to retrieve completed
-    /// historical snapshots; an event can remain when no prices match. Default: false.
+    /// `true` leaves closed prices out. `false` or no value keeps them. Every other value, such
+    /// as `0` or `no`, leaves them out too. A game stays in the answer even when none of its
+    /// prices is left, for example after it has finished. Default: false.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self
@@ -1135,11 +1140,10 @@ pub struct EventsClosingForEventRequest {
 }
 
 impl EventsClosingForEventRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -1154,24 +1158,26 @@ impl EventsClosingForEventRequest {
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Only return main lines (primary odds, not alternates). On opening and closing endpoints,
-    /// this selects main lines in the snapshot. Use history to follow which line was main at each
-    /// timestamp. Default: false.
+    /// Select main lines (primary odds, not alternates). On this route, they are the last main
+    /// lines before the sportsbook closed the market, with their prices at the scheduled start.
+    /// Spreads, totals and team totals of games before September 8, 2026 have no saved main line.
+    /// Default: false.
     pub fn main_line(mut self, value: bool) -> Self {
         self.main_line = Some(value);
         self
     }
 
-    /// Exclude currently closed lines when `true`. Omit or set `false` to retrieve completed
-    /// historical snapshots; an event can remain when no prices match. Default: false.
+    /// `true` leaves closed prices out. `false` or no value keeps them. Every other value, such
+    /// as `0` or `no`, leaves them out too. A game stays in the answer even when none of its
+    /// prices is left, for example after it has finished. Default: false.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self
@@ -1216,26 +1222,26 @@ pub struct EventsBestLineRequest {
 }
 
 impl EventsBestLineRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Period name to compare. Unknown names fall back to period_full_game. Default:
-    /// period_full_game.
+    /// The period to compare, for example `period_first_half`. An unknown name counts as
+    /// `period_full_game`. For a game in progress, send a live period such as
+    /// `period_live_full_game`. Default: period_full_game.
     pub fn period(mut self, value: Period) -> Self {
         self.period = Some(value);
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -1278,9 +1284,9 @@ pub struct EventsPlaysRequest {
 }
 
 impl EventsPlaysRequest {
-    /// Number of plays to return. The most recent plays are selected (with `after_sequence`, the
-    /// oldest plays after the cursor), then returned in ascending `sequence` order. Values above
-    /// 500 are capped. Default: 50.
+    /// How many plays to return, 50 by default. You get the newest plays, or with
+    /// `after_sequence` the first ones after that play, always in ascending order of `sequence`.
+    /// A value above 500 counts as 500.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -1347,9 +1353,9 @@ impl EventsDeltaRequest {
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self

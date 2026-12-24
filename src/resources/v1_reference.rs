@@ -80,13 +80,18 @@ pub struct V1ReferenceAffiliatesRequest {
 }
 
 impl V1ReferenceAffiliatesRequest {
-    /// Optional regions and/or sports; combine as include=regions,sports or repeat the parameter.
+    /// `regions` adds the regions of each sportsbook, `sports` its status in each sport. For
+    /// both, send `include=regions,sports`.
     pub fn include(mut self, value: impl IntoIterator<Item = AffiliateInclude>) -> Self {
         self.include = value.into_iter().collect();
         self
     }
 
-    /// Optional exact sport ID. Omit to receive changes for all eligible sports.
+    /// One sport ID. `status` then tells how each sportsbook is doing in that sport, and each
+    /// entry has `status_scope` set to `sport`. The list always has all sportsbooks. `healthy`
+    /// doesn't mean that a sportsbook covers the sport: one without a status of its own there is
+    /// `healthy` too, even for a sport ID that doesn't exist. An empty value, `0`, text, or more
+    /// than one ID returns `400`.
     pub fn sport_id(mut self, value: i64) -> Self {
         self.sport_id = Some(value);
         self
@@ -125,13 +130,18 @@ pub struct V1ReferenceSportsbooksRequest {
 }
 
 impl V1ReferenceSportsbooksRequest {
-    /// Optional regions and/or sports; combine as include=regions,sports or repeat the parameter.
+    /// `regions` adds the regions of each sportsbook, `sports` its status in each sport. For
+    /// both, send `include=regions,sports`.
     pub fn include(mut self, value: impl IntoIterator<Item = AffiliateInclude>) -> Self {
         self.include = value.into_iter().collect();
         self
     }
 
-    /// Optional exact sport ID. Omit to receive changes for all eligible sports.
+    /// One sport ID. `status` then tells how each sportsbook is doing in that sport, and each
+    /// entry has `status_scope` set to `sport`. The list always has all sportsbooks. `healthy`
+    /// doesn't mean that a sportsbook covers the sport: one without a status of its own there is
+    /// `healthy` too, even for a sport ID that doesn't exist. An empty value, `0`, text, or more
+    /// than one ID returns `400`.
     pub fn sport_id(mut self, value: i64) -> Self {
         self.sport_id = Some(value);
         self

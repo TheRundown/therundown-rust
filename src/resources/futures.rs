@@ -63,7 +63,7 @@ impl Futures<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/sports/{sportID}/futures/{eventID}`. Optional parameters are methods on the
     /// request this returns.
@@ -105,27 +105,27 @@ pub struct FuturesListRequest {
 }
 
 impl FuturesListRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Start of the window. A competition is returned when its `settle_by` is at or after this,
-    /// i.e. it has not finished yet. RFC3339 timestamp or `YYYY-MM-DD`; date-only values use the
-    /// `offset` timezone.
+    /// Start of the period, as a time such as `2026-12-20T18:00:00Z` or as `YYYY-MM-DD` (then
+    /// `offset` sets when the day begins). You get the competitions whose `settle_by` is at or
+    /// after it. The default is now. With `include_settled=true`, or with a `to` in the past,
+    /// there is no start by default.
     pub fn from(mut self, value: impl Into<String>) -> Self {
         self.from = Some(value.into());
         self
     }
 
-    /// End of the window. A competition is returned when its `event_date` (start) is at or before
-    /// this. RFC3339 timestamp or `YYYY-MM-DD`, inclusive; date-only values use the `offset`
-    /// timezone. Unbounded when omitted.
+    /// End of the period, as a time or as `YYYY-MM-DD` (then the whole day counts, and `offset`
+    /// sets when it begins). You get the competitions whose `event_date`, their start, is at or
+    /// before it. Without it, there is no end.
     pub fn to(mut self, value: impl Into<String>) -> Self {
         self.to = Some(value.into());
         self
@@ -141,62 +141,60 @@ impl FuturesListRequest {
         self
     }
 
-    /// Maximum events returned per page (values above 200 are clamped to 200). Default: 50.
+    /// Futures on one page, 50 by default. A value above 200 counts as 200. `0`, a negative
+    /// number, or a value that isn't a whole number returns `400`.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
     }
 
-    /// Opaque keyset page token. Pass `meta.next_cursor` from the previous response verbatim;
-    /// omit for the first page. Do not parse or construct the token.
+    /// Page token. Leave it out for the first page. For the next one, send `meta.next_cursor` of
+    /// the last answer unchanged.
     pub fn cursor(mut self, value: impl Into<String>) -> Self {
         self.cursor = Some(value.into());
         self
     }
 
-    /// Set to `true` to include settled markets (with their graded `settlement` entries) and
-    /// terminal (finished/canceled) competition events. Also lifts the default `from=now`, so
-    /// settled history is reachable: add explicit `from`/`to` bounds to scope it.
+    /// Set to `true`, in lower case, to get settled markets too, with the result in `settlement`,
+    /// and competitions that are finished or canceled. The list then has no start by default, so
+    /// limit it with `from` and `to`.
     pub fn include_settled(mut self, value: bool) -> Self {
         self.include_settled = Some(value);
         self
     }
 
-    /// Market IDs, intersected with the future-class market set (1141 = Tournament Winner on
-    /// every futures sport). `GET /api/v2/markets?class=future` lists the whole set. When
-    /// omitted, all future-class markets are returned. Game-market IDs match no markets here
-    /// (events still return, with empty markets arrays).
+    /// IDs of futures markets, for example `1141`, the tournament winner. `GET
+    /// /api/v2/markets?class=future` lists them all. Without it, you get every futures market.
+    /// With IDs of game markets, the competitions come back without markets.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// all returns all matching lines. main filters to main lines, including closed main lines;
-    /// the futures shared price loader applies this filter. Default: all.
+    /// `all` returns every line. `main` returns only main lines, closed ones too. Default: all.
     pub fn line_scope(mut self, value: LineScope) -> Self {
         self.line_scope = Some(value);
         self
     }
 
-    /// Only literal false disables automatic live-market twin expansion in the shared price
-    /// loader. Futures definitions ordinarily have no such twin; explicit requested IDs and plan
-    /// filters still apply. Default: true.
+    /// Futures usually have no in-play version, so this rarely changes anything. `false`, in
+    /// lower case, keeps the API from adding in-play market IDs. Default: true.
     pub fn include_live(mut self, value: bool) -> Self {
         self.include_live = Some(value);
         self
     }
 
-    /// Set true to omit currently closed price cells from the returned futures market tree;
-    /// settlement/event visibility is separately controlled by include_settled on the listing.
-    /// Default: false.
+    /// `true` leaves closed prices out. `false` or no value keeps them. Every other value, such
+    /// as `0` or `no`, leaves them out too. Whether the list has settled futures is up to
+    /// `include_settled`. Default: false.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self
@@ -268,49 +266,45 @@ pub struct FuturesGetRequest {
 }
 
 impl FuturesGetRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Market IDs, intersected with the future-class market set. When omitted, all future-class
-    /// markets are returned.
+    /// IDs of futures markets. Without it, you get every futures market.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// all returns all matching lines. main filters to main lines, including closed main lines;
-    /// the futures shared price loader applies this filter. Default: all.
+    /// `all` returns every line. `main` returns only main lines, closed ones too. Default: all.
     pub fn line_scope(mut self, value: LineScope) -> Self {
         self.line_scope = Some(value);
         self
     }
 
-    /// Only literal false disables automatic live-market twin expansion in the shared price
-    /// loader. Futures definitions ordinarily have no such twin; explicit requested IDs and plan
-    /// filters still apply. Default: true.
+    /// Futures usually have no in-play version, so this rarely changes anything. `false`, in
+    /// lower case, keeps the API from adding in-play market IDs. Default: true.
     pub fn include_live(mut self, value: bool) -> Self {
         self.include_live = Some(value);
         self
     }
 
-    /// Set true to omit currently closed price cells from the returned futures market tree;
-    /// settlement/event visibility is separately controlled by include_settled on the listing.
-    /// Default: false.
+    /// `true` leaves closed prices out. `false` or no value keeps them. Every other value, such
+    /// as `0` or `no`, leaves them out too. Whether the list has settled futures is up to
+    /// `include_settled`. Default: false.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self

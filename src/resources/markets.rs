@@ -54,8 +54,8 @@ impl Markets<'_> {
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
-    /// - `date`: caller-local calendar date, formatted YYYY-MM-DD. The offset query parameter
-    ///   sets the day boundary.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
     ///
     /// `GET /api/v2/sports/{sportID}/markets/{date}`. Optional parameters are methods on the
     /// request this returns.
@@ -83,8 +83,8 @@ impl Markets<'_> {
     /// the legacy key query parameter. Availability, bookmaker/period filters, history depth and
     /// data delay follow the API key's plan. This endpoint consumes zero data points.
     ///
-    /// - `date`: caller-local calendar date, formatted YYYY-MM-DD. The offset query parameter
-    ///   sets the day boundary.
+    /// - `date`: the day, as `YYYY-MM-DD`. `offset` sets when it begins. Without `offset`, it
+    ///   begins at midnight UTC.
     ///
     /// `GET /api/v2/sports/markets/{date}`. Optional parameters are methods on the request this
     /// returns.
@@ -112,7 +112,7 @@ impl Markets<'_> {
     /// parameter. Availability, bookmaker/period filters, history depth and data delay follow the
     /// API key's plan.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/markets`. Optional parameters are methods on the request
     /// this returns.
@@ -141,7 +141,7 @@ impl Markets<'_> {
     /// `true`, older rows are left to read: send the same request again with `cursor` set to
     /// `meta.next_cursor`. Each market is read on its own.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/markets/history`. Optional parameters are methods on the
     /// request this returns.
@@ -165,14 +165,14 @@ impl Markets<'_> {
 
     /// Gets opening prices for an event's markets.
     ///
-    /// Get opening prices for an event's markets Authenticate server-side using X-TheRundown-Key,
-    /// or the legacy key query parameter. Availability, bookmaker/period filters, history depth
-    /// and data delay follow the API key's plan. Historical data requires Starter or higher and
-    /// is constrained by the plan's history window. Returned events, score/state objects and odds
-    /// cells are metered; use X-Datapoints and X-Datapoints-Breakdown for the actual response
-    /// total.
+    /// Returns the first recorded price of every line of an event, alternate lines included, but
+    /// not which one was the main line. The spread of one NBA game at one sportsbook alone can
+    /// have nearly 100 prices. For the moneyline, spread and total that a sportsbook opened with,
+    /// use [`GET
+    /// /api/v1/sports/{sportID}/openers/{date}`](https://docs.therundown.io/guides/historical-odds#the-opening-and-closing-spread-and-total).
+    /// Authenticate server-side using X-TheRundown-Key, or the legacy key query parameter.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
     /// `GET /api/v2/events/{eventID}/markets/opening`. Optional parameters are methods on the
     /// request this returns.
@@ -196,7 +196,7 @@ impl Markets<'_> {
     /// request each side separately. Series are grouped by affiliate and can otherwise contain
     /// points for more than one participant.
     ///
-    /// - `event_id`: canonical V2 event ID from the `event_id` field returned by event endpoints.
+    /// - `event_id`: the `event_id` of the game, from any list of events.
     /// - `market_id`: market ID.
     ///
     /// `GET /api/v2/events/{eventID}/markets/{marketID}/history`. Optional parameters are methods
@@ -256,7 +256,7 @@ impl Markets<'_> {
     /// key query parameter. Availability, bookmaker/period filters, history depth and data delay
     /// follow the API key's plan. This endpoint consumes zero data points.
     ///
-    /// - `event_id`: canonical V2 event ID that scopes participant discovery.
+    /// - `event_id`: the `event_id` of the game, from any list of events. Required.
     ///
     /// `GET /api/v2/markets/participants`. Optional parameters are methods on the request this
     /// returns.
@@ -281,11 +281,11 @@ impl Markets<'_> {
     /// updates](https://docs.therundown.io/api-reference/v2/websocket#liquidity-and-max-stake)
     /// have no matching REST delta row.
     ///
-    /// - `last_id`: return changes with ID greater than this value. On known zero-delay access,
-    ///   obtain a positive whole-integer initial cursor from `meta.delta_last_id` in a scoped v2
-    ///   events snapshot that explicitly reports `X-Data-Delay-Seconds: 0`. Older cursors are not
-    ///   rejected for age; keep polling while `meta.has_more` is `true`. Do not use `0` as a
-    ///   fallback.
+    /// - `last_id`: required. You get the changes after this ID. To begin, take
+    ///   `meta.delta_last_id` from a V2 list of events whose response has the header
+    ///   `X-Data-Delay-Seconds: 0`. After that, always send the one from the last answer. While
+    ///   `meta.has_more` is `true`, there is more to read, even after an empty answer. An ID
+    ///   never gets too old. Do not begin with `0`.
     ///
     /// `GET /api/v2/markets/delta`. Optional parameters are methods on the request this returns.
     pub fn delta(&self, last_id: impl ToString) -> MarketsDeltaRequest {
@@ -318,46 +318,39 @@ pub struct MarketsListRequest {
 }
 
 impl MarketsListRequest {
-    /// Optional comma-separated class filter. Accepted tokens: core, prop, future, special.
-    /// Tokens are trimmed, case-sensitive and deduplicated; blank tokens are ignored. An empty or
-    /// whitespace-only value is absent. Values within this filter combine with OR; different
-    /// filters combine with AND. An unknown token returns 400.
+    /// Values, in lower case: `core`, `prop`, `future`, `special`. With several, a market needs
+    /// one of them. With a second filter, it has to match both. An unknown value returns `400`.
     pub fn class(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.class = value.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Optional comma-separated family filter. Accepted tokens: moneyline, spread, total,
-    /// team_total, player_ou, winning_margin, outright_winner, top_scorer, win_total,
-    /// top_n_finish, make_cut, exact_result, other. Tokens are trimmed, case-sensitive and
-    /// deduplicated; blank tokens are ignored. An empty or whitespace-only value is absent.
-    /// Values combine with OR, and filters combine with AND. An unknown token returns 400.
+    /// Values, in lower case: `moneyline`, `spread`, `total`, `team_total`, `player_ou`,
+    /// `winning_margin`, `outright_winner`, `top_scorer`, `win_total`, `top_n_finish`,
+    /// `make_cut`, `exact_result`, `other`. With several, a market needs one of them. With a
+    /// second filter, it has to match both. An unknown value returns `400`.
     pub fn family(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.family = value.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Optional comma-separated scope filter. Accepted tokens: game, team, player, competition.
-    /// Tokens are trimmed, case-sensitive and deduplicated; blank tokens are ignored. An empty or
-    /// whitespace-only value is absent. Values combine with OR, and filters combine with AND. An
-    /// unknown token returns 400. Definitions without a recorded scope are excluded when this
-    /// filter is active.
+    /// Values, in lower case: `game`, `team`, `player`, `competition`. With several, a market
+    /// needs one of them. With a second filter, it has to match both. An unknown value returns
+    /// `400`. Markets without a scope are left out.
     pub fn scope(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.scope = value.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Optional comma-separated settlement filter. Accepted tokens: event, tournament, season.
-    /// Tokens are trimmed, case-sensitive and deduplicated; blank tokens are ignored. An empty or
-    /// whitespace-only value is absent. Values combine with OR, and filters combine with AND. An
-    /// unknown token returns 400.
+    /// Values, in lower case: `event`, `tournament`, `season`. With several, a market needs one
+    /// of them. With a second filter, it has to match both. An unknown value returns `400`.
     pub fn settlement(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.settlement = value.into_iter().map(Into::into).collect();
         self
     }
 
-    /// One positive sport ID between 1 and 4294967295. Unknown valid IDs return an empty list;
-    /// invalid IDs return 400.
+    /// One sport ID. A sport that doesn't exist returns an empty list. `0`, a negative number, or
+    /// text returns `400`.
     pub fn sport_id(mut self, value: i64) -> Self {
         self.sport_id = Some(value);
         self
@@ -406,43 +399,41 @@ pub struct MarketsAvailableRequest {
 }
 
 impl MarketsAvailableRequest {
-    /// Market IDs to filter. Omit or leave blank to return all otherwise available market
-    /// definitions. Limit 12 nonblank, trimmed entries per request; duplicates count toward this
-    /// limit. More than 12 returns HTTP 400.
+    /// Market IDs, at most 12, and a repeated ID counts each time. More than 12 return `400`.
+    /// Without it, you get all markets.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter.
+    /// Sportsbook IDs. Lists only markets that one of them has.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Canonical participant IDs. An absent value leaves the participant filter unset; the
-    /// listing parses at most 99 IDs.
+    /// Comma-separated `participant_id` values, for example of players. Only the first 99 count.
     pub fn participant_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.participant_ids = value.into_iter().collect();
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
-    /// player and result work too. Other values are treated as no type filter.
+    /// Only teams, players, or results: `TYPE_TEAM`, `TYPE_PLAYER`, or `TYPE_RESULT`. The short
+    /// forms `team`, `player`, and `result` work too. Other values are ignored.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Set to 1 or true to omit definitions without matching open prices; omitted or other values
-    /// include closed-market definitions.
+    /// Set to `true` or `1` to list only markets that have an open price. Other values are
+    /// ignored.
     pub fn hide_closed_markets(mut self, value: bool) -> Self {
         self.hide_closed_markets = Some(value);
         self
     }
 
-    /// Set to 1 to add event_count, open_event_count and book_count to each market definition.
-    /// Omitted and all other values keep the legacy response shape.
+    /// Set to `1` to add `event_count`, `open_event_count`, and `book_count` to each market.
+    /// Other values are ignored, `true` too.
     pub fn include_counts(mut self, value: bool) -> Self {
         self.include_counts = Some(value);
         self
@@ -510,43 +501,41 @@ pub struct MarketsAvailableByDateRequest {
 }
 
 impl MarketsAvailableByDateRequest {
-    /// Market IDs to filter. Omit or leave blank to return all otherwise available market
-    /// definitions. Limit 12 nonblank, trimmed entries per request; duplicates count toward this
-    /// limit. More than 12 returns HTTP 400.
+    /// Market IDs, at most 12, and a repeated ID counts each time. More than 12 return `400`.
+    /// Without it, you get all markets.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter.
+    /// Sportsbook IDs. Lists only markets that one of them has.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Canonical participant IDs. An absent value leaves the participant filter unset; the
-    /// listing parses at most 99 IDs.
+    /// Comma-separated `participant_id` values, for example of players. Only the first 99 count.
     pub fn participant_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.participant_ids = value.into_iter().collect();
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
-    /// player and result work too. Other values are treated as no type filter.
+    /// Only teams, players, or results: `TYPE_TEAM`, `TYPE_PLAYER`, or `TYPE_RESULT`. The short
+    /// forms `team`, `player`, and `result` work too. Other values are ignored.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Set to 1 or true to omit definitions without matching open prices; omitted or other values
-    /// include closed-market definitions.
+    /// Set to `true` or `1` to list only markets that have an open price. Other values are
+    /// ignored.
     pub fn hide_closed_markets(mut self, value: bool) -> Self {
         self.hide_closed_markets = Some(value);
         self
     }
 
-    /// Set to 1 to add event_count, open_event_count and book_count to each market definition.
-    /// Omitted and all other values keep the legacy response shape.
+    /// Set to `1` to add `event_count`, `open_event_count`, and `book_count` to each market.
+    /// Other values are ignored, `true` too.
     pub fn include_counts(mut self, value: bool) -> Self {
         self.include_counts = Some(value);
         self
@@ -612,77 +601,70 @@ pub struct MarketsForEventRequest {
 }
 
 impl MarketsForEventRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Optional comma-separated market IDs, trimmed with blank tokens ignored. Omit or leave
-    /// blank to return all market definitions available for this event; this endpoint does not
-    /// use the event-price endpoint's default market IDs 1,2,3. At most 12 IDs are accepted; more
-    /// returns HTTP 400.
+    /// Market IDs, at most 12. More than 12 return `400`. Without it, you get all markets of the
+    /// game, not only `1,2,3`.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self
     }
 
-    /// Canonical participant IDs. An absent value leaves the participant filter unset; the
-    /// listing parses at most 99 IDs.
+    /// Comma-separated `participant_id` values, for example of players. Only the first 99 count.
     pub fn participant_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.participant_ids = value.into_iter().collect();
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
-    /// player and result work too. Other values are treated as no type filter.
+    /// Only teams, players, or results: `TYPE_TEAM`, `TYPE_PLAYER`, or `TYPE_RESULT`. The short
+    /// forms `team`, `player`, and `result` work too. Other values are ignored.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
     }
 
-    /// Optional comma-separated affiliate IDs used to filter the price rows that determine which
-    /// market definitions are returned. On this endpoint, 0 is an ordinary filter value, not the
-    /// scores-only sentinel used by selected event-odds endpoints.
+    /// Sportsbook IDs. Lists only markets that one of them has. `0` matches no sportsbook here.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Omitted, blank, or the case-insensitive exact value false includes definitions with
-    /// matching closed-price rows. Any other nonempty value filters to currently open price rows.
-    /// The value is not whitespace-trimmed. This event endpoint uses hide_closed, not
-    /// hide_closed_markets.
+    /// `true` lists only markets with an open price. `false` or no value also lists markets whose
+    /// prices are closed. Every other value, such as `0` or `no`, works like `true`. On this
+    /// route, the name is `hide_closed`, not `hide_closed_markets`.
     pub fn hide_closed(mut self, value: bool) -> Self {
         self.hide_closed = Some(value);
         self
     }
 
-    /// Optional comma-separated catalog class filter: core, prop, future, special. Values are
-    /// case-sensitive, trimmed, and blank tokens are ignored. Valid values are OR-combined; class
-    /// and family filters combine with AND. Unknown tokens are ignored, and an all-unknown or
-    /// blank filter is absent. Uncatalogued markets use class=special for this filter.
+    /// Values, in lower case: `core`, `prop`, `future`, `special`. With several, a market needs
+    /// one of them. With a second filter, it has to match both. Unknown values are ignored, and
+    /// if none is left, the filter has no effect. Markets that aren't classified count as
+    /// `special`.
     pub fn class(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.class = value.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Optional comma-separated catalog family filter: moneyline, spread, total, team_total,
-    /// player_ou, winning_margin, outright_winner, top_scorer, win_total, top_n_finish, make_cut,
-    /// exact_result, other. Values are case-sensitive, trimmed, and blank tokens are ignored.
-    /// Valid values are OR-combined; class and family filters combine with AND. Unknown tokens
-    /// are ignored, and an all-unknown or blank filter is absent.
+    /// Values, in lower case: `moneyline`, `spread`, `total`, `team_total`, `player_ou`,
+    /// `winning_margin`, `outright_winner`, `top_scorer`, `win_total`, `top_n_finish`,
+    /// `make_cut`, `exact_result`, `other`. With several, a market needs one of them. With a
+    /// second filter, it has to match both. Unknown values are ignored, and if none is left, the
+    /// filter has no effect.
     pub fn family(mut self, value: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.family = value.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Set to 1 to add distinct matching enabled sportsbook coverage in book_count. Omitted or
-    /// other values keep the legacy definition response.
+    /// Set to `1` to add `book_count` to each market: how many sportsbooks have it. Other values
+    /// are ignored, `true` too.
     pub fn include_counts(mut self, value: bool) -> Self {
         self.include_counts = Some(value);
         self
@@ -739,44 +721,43 @@ pub struct MarketsHistoryRequest {
 }
 
 impl MarketsHistoryRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Market IDs to filter. Defaults to `1,2,3`; maximum 12. Filtered literally, so live IDs are
-    /// not added automatically; pass `41,42,43,96` for in-play history (for example
-    /// `1,2,3,41,42,43,96`).
+    /// Market IDs, at most 12. The default is `1,2,3`. In-play IDs are not added: for prices from
+    /// during the game, send them too, for example `1,2,3,41,42,43,96`.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self
     }
 
-    /// Optional comma-separated sportsbook ids, any number. Omitted means every sportsbook your
-    /// plan includes; ids your plan does not include are left out. Repeated ids count once.
-    /// Required with `main_line=true`, where it takes 1 to 3 ids, for example `19` (DraftKings),
-    /// `19,23` (DraftKings and FanDuel), or `19,23,22` (DraftKings, FanDuel, and BetMGM).
+    /// Sportsbook IDs, any number of them. Without it, you get every sportsbook in your plan. IDs
+    /// outside your plan are left out, and a repeated ID counts once. With `main_line=true`, it
+    /// is required and takes one to three IDs, for example `19,23`. If it is then missing, empty,
+    /// `0`, or not a number, the answer is `400` with `affiliate_ids is required with
+    /// main_line=true; pass 1 to 3 sportsbook ids`.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Inclusive lower timestamp bound in RFC3339. Invalid timestamps are ignored by the current
-    /// handler; plan history/data-delay limits still apply. An RFC 3339 time, such as
-    /// 2026-12-06T18:30:00Z.
+    /// Only rows from this time on, for example `2026-12-20T18:00:00Z`. A value in another form,
+    /// a plain date too, is ignored. The history window and the delay of your plan still apply.
+    /// An RFC 3339 time, such as 2026-12-06T18:30:00Z.
     pub fn from(mut self, value: impl Into<String>) -> Self {
         self.from = Some(value.into());
         self
     }
 
-    /// Inclusive upper timestamp bound in RFC3339. Invalid timestamps are ignored by the current
-    /// handler; plan history/data-delay limits still apply. An RFC 3339 time, such as
-    /// 2026-12-06T18:30:00Z.
+    /// Only rows up to this time, for example `2026-12-20T23:00:00Z`. A value in another form, a
+    /// plain date too, is ignored. The history window and the delay of your plan still apply. An
+    /// RFC 3339 time, such as 2026-12-06T18:30:00Z.
     pub fn to(mut self, value: impl Into<String>) -> Self {
         self.to = Some(value.into());
         self
@@ -792,9 +773,9 @@ impl MarketsHistoryRequest {
     }
 
     /// Page token. Leave it out for the first page. While `meta.has_more` is `true`, send the
-    /// same request again with `cursor` set to `meta.next_cursor` to read older rows. The token
-    /// is opaque, so pass it back unchanged. An invalid token, or one used with a different
-    /// `main_line` setting, returns HTTP 400.
+    /// same request again with `cursor` set to `meta.next_cursor` to read older rows. Send the
+    /// token back unchanged. A wrong token, or one from a request with another `main_line`
+    /// setting, returns `400`.
     pub fn cursor(mut self, value: impl Into<String>) -> Self {
         self.cursor = Some(value.into());
         self
@@ -868,27 +849,25 @@ pub struct MarketsOpeningRequest {
 }
 
 impl MarketsOpeningRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Market IDs, up to 12. Omit or leave blank for the default `1,2,3`; this endpoint does not
-    /// use the sport-aware `1,2,3,563` default of the event price endpoints. More than 12 returns
-    /// HTTP 400.
+    /// Market IDs, at most 12. More than 12 return `400`. The default is `1,2,3`, also for soccer
+    /// and the NHL.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -937,51 +916,48 @@ pub struct MarketsLineHistoryRequest {
 }
 
 impl MarketsLineHistoryRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Filter by the public canonical `participant_id` returned by `GET
-    /// /api/v2/markets/participants` for this event and market. For totals (market `3`), use the
-    /// discovered `TYPE_RESULT` Over or Under participant ID; do not substitute the participant
-    /// record `id`.
+    /// Only this participant, by its `participant_id` from `GET /api/v2/markets/participants`,
+    /// not by the `id` there. For a total (market `3`), it is the ID of Over or of Under.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`. If you write
-    /// the URL yourself, send that as `%2B3.5`.
+    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
+    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
     }
 
-    /// Inclusive lower timestamp bound in RFC3339. Invalid timestamps are ignored by the current
-    /// handler; plan history/data-delay limits still apply. An RFC 3339 time, such as
-    /// 2026-12-06T18:30:00Z.
+    /// Only rows from this time on, for example `2026-12-20T18:00:00Z`. A value in another form,
+    /// a plain date too, is ignored. The history window and the delay of your plan still apply.
+    /// An RFC 3339 time, such as 2026-12-06T18:30:00Z.
     pub fn from(mut self, value: impl Into<String>) -> Self {
         self.from = Some(value.into());
         self
     }
 
-    /// Inclusive upper timestamp bound in RFC3339. Invalid timestamps are ignored by the current
-    /// handler; plan history/data-delay limits still apply. An RFC 3339 time, such as
-    /// 2026-12-06T18:30:00Z.
+    /// Only rows up to this time, for example `2026-12-20T23:00:00Z`. A value in another form, a
+    /// plain date too, is ignored. The history window and the delay of your plan still apply. An
+    /// RFC 3339 time, such as 2026-12-06T18:30:00Z.
     pub fn to(mut self, value: impl Into<String>) -> Self {
         self.to = Some(value.into());
         self
@@ -1052,27 +1028,26 @@ pub struct MarketsPriceHistoryRequest {
 }
 
 impl MarketsPriceHistoryRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Inclusive lower timestamp bound in RFC3339. Invalid timestamps are ignored by the current
-    /// handler; plan history/data-delay limits still apply. An RFC 3339 time, such as
-    /// 2026-12-06T18:30:00Z.
+    /// Only rows from this time on, for example `2026-12-20T18:00:00Z`. A value in another form,
+    /// a plain date too, is ignored. The history window and the delay of your plan still apply.
+    /// An RFC 3339 time, such as 2026-12-06T18:30:00Z.
     pub fn from(mut self, value: impl Into<String>) -> Self {
         self.from = Some(value.into());
         self
     }
 
-    /// Inclusive upper timestamp bound in RFC3339. Invalid timestamps are ignored by the current
-    /// handler; plan history/data-delay limits still apply. An RFC 3339 time, such as
-    /// 2026-12-06T18:30:00Z.
+    /// Only rows up to this time, for example `2026-12-20T23:00:00Z`. A value in another form, a
+    /// plain date too, is ignored. The history window and the delay of your plan still apply. An
+    /// RFC 3339 time, such as 2026-12-06T18:30:00Z.
     pub fn to(mut self, value: impl Into<String>) -> Self {
         self.to = Some(value.into());
         self
@@ -1087,9 +1062,9 @@ impl MarketsPriceHistoryRequest {
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -1151,15 +1126,14 @@ impl MarketsParticipantsRequest {
         self
     }
 
-    /// Canonical participant IDs. An absent value leaves the participant filter unset; the
-    /// listing parses at most 99 IDs.
+    /// Comma-separated `participant_id` values, for example of players. Only the first 99 count.
     pub fn participant_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.participant_ids = value.into_iter().collect();
         self
     }
 
-    /// Participant kind filter: TYPE_TEAM, TYPE_PLAYER or TYPE_RESULT. The short forms team,
-    /// player and result work too. Other values are treated as no type filter.
+    /// Only teams, players, or results: `TYPE_TEAM`, `TYPE_PLAYER`, or `TYPE_RESULT`. The short
+    /// forms `team`, `player`, and `result` work too. Other values are ignored.
     pub fn participant_type(mut self, value: ParticipantType) -> Self {
         self.participant_type = Some(value);
         self
@@ -1210,48 +1184,47 @@ pub struct MarketsDeltaRequest {
 }
 
 impl MarketsDeltaRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// Filter by sport ID. A non-integer value returns HTTP 400. With `market_ids` omitted, the
-    /// sport also selects the default market set.
+    /// One sport ID. Without it, you get the changes of all sports. Text, or a list such as
+    /// `2,4`, returns `400`, and `sport_ids` has no effect here. Without `market_ids`, the sport
+    /// also decides which markets you get.
     pub fn sport_id(mut self, value: i64) -> Self {
         self.sport_id = Some(value);
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
     }
 
-    /// Literal comma-separated market-ID filter, up to 12 IDs; more returns HTTP 400. Omit it for
-    /// the default `1,2,3`, or `1,2,3,563` for soccer leagues and NHL when `sport_id` is set; the
-    /// default does not add in-play IDs. To poll full-game core updates before and during play,
-    /// include `1,2,3,41,42,43`; event snapshots expand `1,2,3` to include the in-play IDs.
+    /// Market IDs, at most 12. More than 12 return `400`. The default is `1,2,3`, and with the
+    /// `sport_id` of a soccer league or the NHL `1,2,3,563`. Unlike lists of events, this route
+    /// adds no in-play IDs. For the full game before and during play, send `1,2,3,41,42,43`.
     pub fn market_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.market_ids = value.into_iter().collect();
         self
     }
 
-    /// Filter by event ID.
+    /// Only changes of this game, by its `event_id`.
     pub fn event_id(mut self, value: impl Into<String>) -> Self {
         self.event_id = Some(value.into());
         self
     }
 
-    /// Maximum returned delta rows. Default 1000; invalid or nonpositive values use 1000 and
-    /// values above 5000 are capped.
+    /// How many changes to return, 1000 by default. A value above 5000 counts as 5000. A value
+    /// below 1, or one that isn't a whole number, counts as 1000.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self

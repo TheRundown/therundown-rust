@@ -23,7 +23,7 @@ impl Teams<'_> {
     /// bookmaker/period filters, history depth and data delay follow the API key's plan. This
     /// endpoint consumes zero data points.
     ///
-    /// - `team_id`: normalized team ID.
+    /// - `team_id`: the team's ID, from a list of teams.
     ///
     /// `GET /api/v2/teams/{teamID}/`.
     pub fn get(&self, team_id: i64) -> TeamsGetRequest {
@@ -43,7 +43,7 @@ impl Teams<'_> {
     /// Availability, bookmaker/period filters, history depth and data delay follow the API key's
     /// plan. This endpoint consumes zero data points.
     ///
-    /// - `team_id`: normalized team ID.
+    /// - `team_id`: the team's ID, from a list of teams.
     ///
     /// `GET /api/v2/teams/{teamID}/players`.
     pub fn players(&self, team_id: i64) -> TeamsPlayersRequest {
@@ -63,7 +63,7 @@ impl Teams<'_> {
     /// send `1`. Authenticate server-side using X-TheRundown-Key, or the legacy key query
     /// parameter.
     ///
-    /// - `team_id`: canonical normalized team ID from a teams response.
+    /// - `team_id`: the team's ID, from a list of teams.
     ///
     /// `GET /api/v2/teams/{teamID}/stats`. Optional parameters are methods on the request this
     /// returns.
@@ -88,7 +88,7 @@ impl Teams<'_> {
     /// regular season in most sports and the season so far in soccer. Authenticate server-side
     /// using X-TheRundown-Key, or the legacy key query parameter.
     ///
-    /// - `team_id`: canonical normalized team ID from a teams response.
+    /// - `team_id`: the team's ID, from a list of teams.
     ///
     /// `GET /api/v2/teams/{teamID}/players/stats`. Optional parameters are methods on the request
     /// this returns.
@@ -178,8 +178,7 @@ pub struct TeamsStatsRequest {
 }
 
 impl TeamsStatsRequest {
-    /// Statistic definition IDs, in requested order; only the first 12 nonempty IDs are used.
-    /// Takes precedence over the legacy stat_ids alias.
+    /// Stat IDs. Only the first 12 count. `GET /api/v2/stats` lists the IDs.
     pub fn stats_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.stats_ids = value.into_iter().collect();
         self
@@ -201,7 +200,8 @@ impl TeamsStatsRequest {
         self
     }
 
-    /// Legacy alias of stats_ids. Used only when stats_ids is absent; at most 12 nonempty IDs.
+    /// Older name of `stats_ids`. Used only when `stats_ids` is missing. Only the first 12 IDs
+    /// count.
     pub fn stat_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.stat_ids = value.into_iter().collect();
         self
@@ -246,15 +246,13 @@ pub struct TeamsPlayerStatsRequest {
 }
 
 impl TeamsPlayerStatsRequest {
-    /// Statistic definition IDs, in requested order; only the first 12 nonempty IDs are used.
-    /// Takes precedence over the legacy stat_ids alias.
+    /// Stat IDs. Only the first 12 count. `GET /api/v2/stats` lists the IDs.
     pub fn stats_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.stats_ids = value.into_iter().collect();
         self
     }
 
-    /// Player IDs. Only the first six nonempty IDs are used; omit to include all matching
-    /// players.
+    /// Player IDs. Only the first 6 count. Without it, you get all players.
     pub fn player_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.player_ids = value.into_iter().collect();
         self
@@ -277,7 +275,8 @@ impl TeamsPlayerStatsRequest {
         self
     }
 
-    /// Legacy alias of stats_ids. Used only when stats_ids is absent; at most 12 nonempty IDs.
+    /// Older name of `stats_ids`. Used only when `stats_ids` is missing. Only the first 12 IDs
+    /// count.
     pub fn stat_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.stat_ids = value.into_iter().collect();
         self

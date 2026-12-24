@@ -64,8 +64,7 @@ impl Sports<'_> {
     /// parameter. Availability, bookmaker/period filters, history depth and data delay follow the
     /// API key's plan. This endpoint consumes zero data points.
     ///
-    /// - `sport_ids`: sport IDs. Whitespace is trimmed, blank entries are ignored and duplicates
-    ///   are removed. Omitting the parameter or leaving it empty returns HTTP 400.
+    /// - `sport_ids`: sport IDs. Required: without it, the answer is `400`.
     ///
     /// `GET /api/v2/sports/dates`. Optional parameters are methods on the request this returns.
     pub fn dates_for_sports(&self, sport_ids: impl IntoIterator<Item = i64>) -> SportsDatesForSportsRequest {

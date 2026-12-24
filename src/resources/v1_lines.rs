@@ -25,13 +25,13 @@ impl V1Lines<'_> {
     ///
     /// Compares the eligible sportsbooks and returns the best moneyline, spread and total for
     /// each requested event and period. Results are keyed by event ID; events without any
-    /// qualifying priced market are omitted. Requires Starter or higher for best-lines access; a
-    /// refusal returns `{"error":"Best lines require Starter plan or
-    /// higher","upgrade_url":"/pricing/api"}`. Authenticate with `X-TheRundown-Key` (recommended)
-    /// or the `key` query parameter.
+    /// qualifying priced market are omitted. Once a game has started, its pre-match lines are
+    /// closed; while the game is in play, send a live period such as `period_live_full_game`.
+    /// Requires Starter or higher for best-lines access; a refusal returns `{"error":"Best lines
+    /// require Starter plan or higher","upgrade_url":"/pricing/api"}`.
     ///
-    /// - `event_ids`: required comma-separated event IDs. At most 50 entries per request;
-    ///   omission or an empty value returns 400.
+    /// - `event_ids`: comma-separated `event_id` values, at most 50. Required: without it, the
+    ///   answer is `400`.
     ///
     /// `GET /api/v1/lines/best`. Optional parameters are methods on the request this returns.
     pub fn best(&self, event_ids: impl IntoIterator<Item = impl Into<String>>) -> V1LinesBestRequest {
@@ -162,26 +162,26 @@ pub struct V1LinesBestRequest {
 }
 
 impl V1LinesBestRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
     }
 
-    /// V1 period to compare. Unknown values fall back to period_full_game. Default:
-    /// period_full_game.
+    /// The period to compare, for example `period_first_half`. An unknown name counts as
+    /// `period_full_game`. For a game in progress, send a live period such as
+    /// `period_live_full_game`. Default: period_full_game.
     pub fn period(mut self, value: Period) -> Self {
         self.period = Some(value);
         self
     }
 
-    /// Sportsbook/affiliate IDs to filter. Common values include DraftKings (19), FanDuel (23),
-    /// BetMGM (22), BookMaker (7), BetCRIS (9), Pinnacle (3), Polymarket US (31), Circa Sports
-    /// (32), Bet105 (33), and Heritage Sports (34). Availability varies by sport and market.
+    /// Comma-separated [sportsbook IDs](https://docs.therundown.io/reference/sportsbooks), for
+    /// example `19,23` for DraftKings and FanDuel. In V2 lists of events, single events, and
+    /// their opening and closing lines, `0` returns games and scores without prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -227,11 +227,10 @@ pub struct V1LinesMoneylineRequest {
 }
 
 impl V1LinesMoneylineRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -262,9 +261,8 @@ impl V1LinesMoneylineRequest {
         self
     }
 
-    /// Optional comma-separated sportsbook IDs, intersected with the plan's allowed books. Since
-    /// a line belongs to one sportsbook, excluding that book yields no eligible prices. Omit for
-    /// the plan's eligible sportsbooks.
+    /// Sportsbook IDs. A line belongs to one sportsbook, so you rarely need this. If you leave
+    /// that sportsbook out, the answer has no prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -310,11 +308,10 @@ pub struct V1LinesSpreadRequest {
 }
 
 impl V1LinesSpreadRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -345,9 +342,8 @@ impl V1LinesSpreadRequest {
         self
     }
 
-    /// Optional comma-separated sportsbook IDs, intersected with the plan's allowed books. Since
-    /// a line belongs to one sportsbook, excluding that book yields no eligible prices. Omit for
-    /// the plan's eligible sportsbooks.
+    /// Sportsbook IDs. A line belongs to one sportsbook, so you rarely need this. If you leave
+    /// that sportsbook out, the answer has no prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -393,11 +389,10 @@ pub struct V1LinesTotalRequest {
 }
 
 impl V1LinesTotalRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -428,9 +423,8 @@ impl V1LinesTotalRequest {
         self
     }
 
-    /// Optional comma-separated sportsbook IDs, intersected with the plan's allowed books. Since
-    /// a line belongs to one sportsbook, excluding that book yields no eligible prices. Omit for
-    /// the plan's eligible sportsbooks.
+    /// Sportsbook IDs. A line belongs to one sportsbook, so you rarely need this. If you leave
+    /// that sportsbook out, the answer has no prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
@@ -474,11 +468,10 @@ pub struct V1LinesTeamTotalRequest {
 }
 
 impl V1LinesTeamTotalRequest {
-    /// Odds representation for supported REST prices. Omit the parameter or use `american` to
-    /// preserve the existing American format. Supported values are `american`, `decimal`,
-    /// `fractional`, and `probability` (a 0..1 fraction). Fractional odds are reduced ratio
-    /// strings. Decimal and probability values preserve the source number or numeric-string type.
-    /// Default: american.
+    /// The format of the odds: `american` (default), `decimal`, `fractional` (for example
+    /// `10/11`), or `probability` (from 0 to 1). An empty, repeated, or unknown value returns
+    /// `400`. See [which fields
+    /// change](https://docs.therundown.io/guides/odds-formats#what-changes).
     pub fn odds_format(mut self, value: OddsFormat) -> Self {
         self.odds_format = Some(value);
         self
@@ -492,9 +485,8 @@ impl V1LinesTeamTotalRequest {
         self
     }
 
-    /// Optional comma-separated sportsbook IDs, intersected with the plan's allowed books. Since
-    /// a line belongs to one sportsbook, excluding that book yields no eligible prices. Omit for
-    /// the plan's eligible sportsbooks.
+    /// Sportsbook IDs. A line belongs to one sportsbook, so you rarely need this. If you leave
+    /// that sportsbook out, the answer has no prices.
     pub fn affiliate_ids(mut self, value: impl IntoIterator<Item = i64>) -> Self {
         self.affiliate_ids = value.into_iter().collect();
         self
