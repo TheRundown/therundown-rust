@@ -20,9 +20,14 @@ async fn main() -> therundown::Result<()> {
     while let Some(message) = stream.next().await {
         if let StreamMessage::MarketPrice(price) = message? {
             let update = &price.data;
+            let shown = if update.closed_at.is_some() {
+                "closed" // a closed line keeps its last price
+            } else {
+                update.price.as_deref().unwrap_or("-")
+            };
             println!(
-                "{:?} {:?} {:?} {:?} {:?}",
-                update.event_id, update.market_id, update.affiliate_id, update.line, update.price
+                "{:?} {:?} {:?} {:?} {}",
+                update.event_id, update.market_id, update.affiliate_id, update.line, shown
             );
             count += 1;
             if count == 10 {
