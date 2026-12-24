@@ -2,14 +2,33 @@
 
 All notable changes to this crate are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 2.0.0 - 2026-12-24
+
+The number is 2 because a public field is gone. Every other public name of the crate 1.0.0 from crates.io is still there with the same type. If you use a plays subscription on the multiplexed stream, please upgrade: 1.0.0 can ask for a failed replay again and again, without end (see Fixed). Cargo does not go from 1.0.0 to 2.0.0 by itself, so change the version in your `Cargo.toml`.
+
+### Upgrade from 1.0.0
+
+- `MarketHistoryMeta`, the `meta` of `client.markets().history`, has no `market_id`. The API never sent it.
+- A `resync_hint` from a stream arrives as `StreamMessage::ResyncHint` or `StreamMessage::MarketsResyncHint`, no longer as `StreamMessage::Unknown`. If your code looks for it there, add an arm for the new variants. Otherwise it misses the hint without an error.
+
+If you use the tag `v1.0.0` from GitHub, there is more. The crate on crates.io was built one commit after the tag and already had these changes:
+
+- `client.odds().dislocations`, `client.odds().dislocations_for_event` and `client.odds().dislocations_by_date` for the cross-venue dislocations endpoints, with `VenueType` and `DislocationSort` parameter enums and `DislocationRow` / `DislocationsResponse` models.
+- `client.odds().sample` for the fixed `GET /api/v2/odds/sample` showcase (`OddsSampleResponse`, zero data points).
+- Public odds, schedule and tournament events use the shared types. Every field is still there. If your code names one of the old types, use the new one:
+
+  | Tag `v1.0.0` | Crate 1.0.0 and 2.0.0 |
+  |---|---|
+  | `PublicOddsScore`, `PublicTournamentScore`, `PublicScheduleEventScore`, `PublicScheduleFinalEventScore`, `PublicScheduleUpcomingEventScore` | `Score` |
+  | `PublicOddsSchedule`, `PublicTournamentSchedule`, `PublicScheduleEventSchedule`, `PublicScheduleFinalEventSchedule`, `PublicScheduleUpcomingEventSchedule` | `Schedule` |
+  | `PublicOddsTeam`, `PublicOddsNormalizedTeam`, `PublicTournamentTeam`, `PublicTournamentNormalizedTeam`, `PublicScheduleNormalizedTeam`, `PublicScheduleEventNormalizedTeam` | `TeamNormalized` |
+  | `PublicOddsConference`, `PublicScheduleConference`, `PublicScheduleEventConference` | `Conference` |
+  | `PublicOddsDivision`, `PublicScheduleDivision`, `PublicScheduleEventDivision` | `Division` |
 
 ### Added
 
 - `MultiplexedStreamRequest::on_resume_failed` and `ResumeFailure`: the multiplexed stream tells you when it gave up on replaying the plays a plays subscription missed, with the subscription's id and the positions the replay started from. The callback runs once the subscription is live again, so a catch-up from REST can start then.
-- `client.odds().dislocations`, `client.odds().dislocations_for_event` and `client.odds().dislocations_by_date` for the cross-venue dislocations endpoints, with `VenueType` and `DislocationSort` parameter enums and `DislocationRow` / `DislocationsResponse` models.
 - `client.markets().history(event_id)` takes a `cursor`, and its `.items()` reads an event's whole price history page by page.
-- `client.odds().sample` for the fixed `GET /api/v2/odds/sample` showcase (`OddsSampleResponse`, zero data points).
 - `client.v1().lines().moneyline(line_id)`, `spread` and `total` read a line's history page by page: they take `.limit()` and `.cursor()`, and the responses have `meta`. While `meta.has_more` is `Some(true)`, send the request again with `.cursor()` set to `meta.next_cursor`.
 - `AvailableMarket` has `book_count`: with `.include_counts(true)`, the number of sportsbooks that price the market, from `client.markets().available` and `available_by_date`.
 - `resync_hint` is now typed on both streams: `StreamMessage::ResyncHint` (`ResyncHintFrame`) on a multiplexed subscription and `StreamMessage::MarketsResyncHint` (`ResyncHintMessage`) on the markets stream. Before, it arrived as `StreamMessage::Unknown`. It means the server may have missed some price updates, and the connection stays open.
@@ -20,10 +39,8 @@ All notable changes to this crate are recorded in this file. The format follows 
 
 - The docs of `last_delta_id()` and of `delta_last_id` on deltas and snapshots no longer suggest resuming the markets delta from a socket cursor. Keep your own checkpoint, as in [Catch up on every change](https://docs.therundown.io/api-reference/v2/websocket#catch-up-on-every-change).
 - The descriptions of `offset` say which way it counts: minutes behind UTC, so 300 for US Eastern standard time.
-- `meta` of `client.markets().history` has no `market_id`. The API never sent it.
-- Public odds, schedule and tournament events now use the shared `Score`, `Schedule` and `TeamNormalized` types. The shorter duplicate models (`PublicOddsScore`, `PublicOddsTeam`, `PublicScheduleUpcomingEventSchedule` and the other public copies) are gone, because those fields are in the OpenAPI description.
 - The `Debug` form of `ResponseMeta` counts the response headers instead of printing them, so an error that `main` returns prints in about 430 characters instead of 1,500. `headers()` still returns them.
-- The API description is the published one at docs `b64f1aa`. About 210 descriptions changed up to docs `ff7be73`, and about 240 more since. Among them: `line_scope=main` has spreads and totals only for games from September 8, 2026 on, responses that use no data points have no `X-Datapoints` header, a V1 line history page can hold fewer rows than the limit and still have more, and `moneyline` and `spread` of a V1 line can be `None` in college basketball games at a neutral site. The texts of `side_a_dislocation_bps` and `side_b_dislocation_bps` on a consensus exchange were the wrong way round: the fields are the fair probability minus the probability of the exchange's price, so above zero the exchange pays more than the fair price. The text of `client.markets().delta(last_id)` now says to read on while `meta.has_more` is true, even after an empty answer.
+- About 450 descriptions of fields and parameters changed. They are the published ones at docs `b64f1aa`. Among them: `line_scope=main` has spreads and totals only for games from September 8, 2026 on, responses that use no data points have no `X-Datapoints` header, a V1 line history page can hold fewer rows than the limit and still have more, and `moneyline` and `spread` of a V1 line can be `None` in college basketball games at a neutral site. The texts of `side_a_dislocation_bps` and `side_b_dislocation_bps` on a consensus exchange were the wrong way round: the fields are the fair probability minus the probability of the exchange's price, so above zero the exchange pays more than the fair price. The text of `client.markets().delta(last_id)` now says to read on while `meta.has_more` is true, even after an empty answer.
 
 ### Fixed
 
