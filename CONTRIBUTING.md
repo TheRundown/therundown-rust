@@ -76,4 +76,4 @@ When the API returns a field the OpenAPI description lacks, add it to `codegen/p
 
 ## Releases
 
-Maintainers release by updating `version` in `Cargo.toml` and `CHANGELOG.md`, then tagging `vX.Y.Z` on `main`. A published tag is never moved or deleted.
+Maintainers release by updating `version` in `Cargo.toml`, `CHANGELOG.md` and the install lines in the README, tagging `vX.Y.Z` on `main` and publishing a GitHub release for that tag. The `Publish` workflow tests the crate and publishes it to crates.io. A published tag is never moved or deleted.

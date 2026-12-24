@@ -21,7 +21,7 @@ Add the crate to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-therundown = "1.0.0"
+therundown = "2.0.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
