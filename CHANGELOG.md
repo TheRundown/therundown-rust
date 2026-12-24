@@ -4,11 +4,12 @@ All notable changes to this crate are recorded in this file. The format follows 
 
 ## 2.0.0 - 2026-12-24
 
-The number is 2 because a public field is gone. Everything else in the crate 1.0.0 from crates.io works as before. If you use a plays subscription on the multiplexed stream, please upgrade: 1.0.0 can ask for a failed replay again and again, without end (see Fixed). Cargo does not go from 1.0.0 to 2.0.0 by itself, so change the version in your `Cargo.toml`.
+The number is 2 because a public field is gone. Every other public name of the crate 1.0.0 from crates.io is still there with the same type. If you use a plays subscription on the multiplexed stream, please upgrade: 1.0.0 can ask for a failed replay again and again, without end (see Fixed). Cargo does not go from 1.0.0 to 2.0.0 by itself, so change the version in your `Cargo.toml`.
 
 ### Upgrade from 1.0.0
 
 - `MarketHistoryMeta`, the `meta` of `client.markets().history`, has no `market_id`. The API never sent it.
+- A `resync_hint` from a stream arrives as `StreamMessage::ResyncHint` or `StreamMessage::MarketsResyncHint`, no longer as `StreamMessage::Unknown`. If your code looks for it there, add an arm for the new variants. Otherwise it misses the hint without an error.
 
 If you use the tag `v1.0.0` from GitHub, there is more. The crate on crates.io was built one commit after the tag and already had these changes:
 
