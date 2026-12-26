@@ -24,11 +24,11 @@ impl V1Lines<'_> {
     /// Gets best lines for multiple events.
     ///
     /// Compares the eligible sportsbooks and returns the best moneyline, spread and total for
-    /// each requested event and period. Results are keyed by event ID; events without any
-    /// qualifying priced market are omitted. Once a game has started, its pre-match lines are
-    /// closed; while the game is in play, send a live period such as `period_live_full_game`.
-    /// Requires Starter or higher for best-lines access; a refusal returns `{"error":"Best lines
-    /// require Starter plan or higher","upgrade_url":"/pricing/api"}`.
+    /// each requested event and period. For the spread and the total, it compares each
+    /// sportsbook''s main line, the number before the price; an alternate line counts only when
+    /// its sportsbook has no open main line. During a game, that can happen for a few seconds,
+    /// and the answer can then name a line far from the others. Results are keyed by event ID;
+    /// events without any qualifying priced market are omitted.
     ///
     /// - `event_ids`: comma-separated `event_id` values, at most 50. Required: without it, the
     ///   answer is `400`.
@@ -52,7 +52,6 @@ impl V1Lines<'_> {
     /// rows per period, 1,000 by default. While `meta.has_more` is `true`, older rows are left:
     /// send the same request again with `cursor` set to `meta.next_cursor`. A page can hold fewer
     /// rows than `limit` and still have more, so stop only when `has_more` is `false`.
-    /// Authenticate with `X-TheRundown-Key` (recommended) or the `key` query parameter.
     ///
     /// - `line_id`: line ID (`line_id`) from a V1 event response. Each line ID belongs to one
     ///   sportsbook.
@@ -127,10 +126,11 @@ impl V1Lines<'_> {
     /// Gets team totals for a line.
     ///
     /// Returns team-total price data associated with one sportsbook line, including eligible
-    /// period data when requested. The line ID is scoped to one sportsbook. Authenticate with
-    /// `X-TheRundown-Key` (recommended) or the `key` query parameter. Available to API plans
-    /// within their allowed sportsbooks, periods, live-odds access and data-delay settings. Usage
-    /// follows the plan data-point rules; this legacy route can omit `X-Datapoints`.
+    /// period data when requested. The line ID is scoped to one sportsbook. Send your key in the
+    /// `X-TheRundown-Key` header (recommended) or as the `key` query parameter. Your plan decides
+    /// which sportsbooks and periods you get, whether in-play odds are included, and how much the
+    /// data is delayed. A response that has lines uses data points, but this older route can
+    /// leave out the `X-Datapoints` header.
     ///
     /// - `line_id`: line ID (`line_id`) from a V1 event response. Each line ID belongs to one
     ///   sportsbook.
@@ -173,7 +173,8 @@ impl V1LinesBestRequest {
 
     /// The period to compare, for example `period_first_half`. An unknown name counts as
     /// `period_full_game`. For a game in progress, send a live period such as
-    /// `period_live_full_game`. Default: period_full_game.
+    /// `period_live_full_game`. Don't send one for a game that has ended. Default:
+    /// period_full_game.
     pub fn period(mut self, value: Period) -> Self {
         self.period = Some(value);
         self

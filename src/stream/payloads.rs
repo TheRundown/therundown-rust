@@ -97,7 +97,7 @@ pub struct ScoreTransition {
 #[serde(default)]
 #[non_exhaustive]
 pub struct ScoreUpdate {
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Event status. Common values: STATUS_SCHEDULED, STATUS_IN_PROGRESS, STATUS_FINAL,
@@ -167,13 +167,13 @@ pub struct ScoreUpdate {
     /// Timestamp of the most recent update to this record, in UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
-    /// Home side's score for each innings. Cricket only.
+    /// Home side's score for each innings. Cricket only; `null` until the home side has batted.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
     pub cricket_score_home_by_period: Vec<CricketInningsScore>,
-    /// Away side's score for each innings. Cricket only.
+    /// Away side's score for each innings. Cricket only; `null` until the away side has batted.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -402,7 +402,7 @@ pub struct V1LineUpdate {
     /// Line identifier, as used by the V1 line routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_id: Option<i64>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -411,13 +411,13 @@ pub struct V1LineUpdate {
     /// Sportsbook or exchange identifier returned by the affiliates directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_id: Option<i64>,
-    /// Away team moneyline. 0.0001 = off the board.
+    /// The away team's price. `0.0001` means that it is closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moneyline_away: Option<NumberOrString>,
     /// Signed change in away-side moneyline odds from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moneyline_away_delta: Option<f64>,
-    /// Home-side moneyline odds; 0.0001 indicates off board.
+    /// The home team's price. `0.0001` means that it is closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moneyline_home: Option<NumberOrString>,
     /// Signed change in home-side moneyline odds from the preceding stored update.
@@ -457,13 +457,15 @@ pub struct V1LineUpdate {
     /// Signed change in home-side spread handicap from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_spread_home_delta: Option<f64>,
-    /// Odds offered on the away-side spread.
+    /// The price of the away team's spread. `0.0001` means that it is closed, even if the spread
+    /// still shows a number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_spread_away_money: Option<NumberOrString>,
     /// Signed change in odds offered on the away-side spread from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_spread_away_money_delta: Option<f64>,
-    /// Odds offered on the home-side spread.
+    /// The price of the home team's spread. `0.0001` means that it is closed, even if the spread
+    /// still shows a number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_spread_home_money: Option<NumberOrString>,
     /// Signed change in odds offered on the home-side spread from the preceding stored update.
@@ -490,13 +492,15 @@ pub struct V1LineUpdate {
     /// Signed change in under-side total threshold from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_under_delta: Option<f64>,
-    /// Odds offered on the over side.
+    /// The price of the over. `0.0001` means that it is closed, even if the total still shows a
+    /// number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_over_money: Option<NumberOrString>,
     /// Signed change in odds offered on the over side from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_over_money_delta: Option<f64>,
-    /// Odds offered on the under side.
+    /// The price of the under. `0.0001` means that it is closed, even if the total still shows a
+    /// number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_under_money: Option<NumberOrString>,
     /// Signed change in odds offered on the under side from the preceding stored update.
