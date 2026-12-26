@@ -340,3 +340,22 @@ async fn one_client_serves_many_tasks_at_once() {
     }
     assert_eq!(server.count(), 100);
 }
+
+#[test]
+fn player_game_stat_response_reads_did_not_play_fields() {
+    let dnp: therundown::models::PlayerGameStatResponse = serde_json::from_value(json!({
+        "did_not_play": true,
+        "dnp_reason": "COACH'S DECISION",
+        "stats": []
+    }))
+    .unwrap();
+    assert_eq!(dnp.did_not_play, Some(true));
+    assert_eq!(dnp.dnp_reason.as_deref(), Some("COACH'S DECISION"));
+
+    let played: therundown::models::PlayerGameStatResponse = serde_json::from_value(json!({
+        "stats": []
+    }))
+    .unwrap();
+    assert_eq!(played.did_not_play, None);
+    assert_eq!(played.dnp_reason, None);
+}

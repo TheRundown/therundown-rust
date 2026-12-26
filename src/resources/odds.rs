@@ -21,12 +21,12 @@ pub struct Odds<'a> {
 impl Odds<'_> {
     /// Gets best price.
     ///
-    /// Find the best currently open price and ranked matching prices for one event market.
-    /// Authenticate with X-TheRundown-Key (recommended) or key=. Returned books, player props,
-    /// live periods and data delay respect the subscription. API Starter+ best-lines access is
-    /// required; an ineligible plan receives {"error":"Best lines require Starter plan or
-    /// higher","upgrade_url":"/pricing/api"}. Each entry in all costs one data point; best is not
-    /// charged a second time.
+    /// Returns the best open price for one market of one game, and in `all` every matching price,
+    /// best first. Send your key in the `X-TheRundown-Key` header (recommended) or as the `key`
+    /// query parameter. Your plan decides which sportsbooks, player props, and in-play periods
+    /// you get, and how much the data is delayed. You need the Starter plan or higher. Other keys
+    /// get `403`: `{"error":"Best lines require Starter plan or
+    /// higher","upgrade_url":"/pricing/api"}`.
     ///
     /// - `event_id`: the `event_id` of the game, from any list of events. Required.
     /// - `market_id`: the market to compare, by its ID. Required.
@@ -54,12 +54,12 @@ impl Odds<'_> {
 
     /// Gets best price for an event.
     ///
-    /// Find the best currently open price and ranked matching prices for one event market.
-    /// Authenticate with X-TheRundown-Key (recommended) or key=. Returned books, player props,
-    /// live periods and data delay respect the subscription. API Starter+ best-lines access is
-    /// required; an ineligible plan receives {"error":"Best lines require Starter plan or
-    /// higher","upgrade_url":"/pricing/api"}. Each entry in all costs one data point; best is not
-    /// charged a second time.
+    /// Returns the best open price for one market of one game, and in `all` every matching price,
+    /// best first. Send your key in the `X-TheRundown-Key` header (recommended) or as the `key`
+    /// query parameter. Your plan decides which sportsbooks, player props, and in-play periods
+    /// you get, and how much the data is delayed. You need the Starter plan or higher. Other keys
+    /// get `403`: `{"error":"Best lines require Starter plan or
+    /// higher","upgrade_url":"/pricing/api"}`.
     ///
     /// - `event_id`: the `event_id` of the game, from any list of events.
     /// - `market_id`: the market to compare, by its ID. Required.
@@ -92,12 +92,12 @@ impl Odds<'_> {
 
     /// Gets best prices by sport and date.
     ///
-    /// Get one best open price per event/market/period/participant group on a sport date, with
-    /// optional ranked alternatives. Authenticate with X-TheRundown-Key (recommended) or key=.
-    /// Returned books, player props, live periods and data delay respect the subscription. API
-    /// Starter+ best-lines access is required; history-window restrictions also apply to dated
-    /// reads. X-Datapoints is the number of returned result rows; repeated prices nested within a
-    /// bulk best-line row are not counted again.
+    /// Returns the best open price of every team, player, or result in one market, for all games
+    /// of a sport on one day. On a player prop or a team total, the over and the under of a
+    /// player or team share one row. With `include_all=true`, each row lists the next best prices
+    /// too. Send your key in the `X-TheRundown-Key` header (recommended) or as the `key` query
+    /// parameter. Your plan decides which sportsbooks, player props, and in-play periods you get,
+    /// and how much the data is delayed.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -133,12 +133,12 @@ impl Odds<'_> {
 
     /// Gets fair-value consensus.
     ///
-    /// Get de-vigged fair-value sportsbook consensus and exchange-price cross-checks for prematch
-    /// two-way markets. Authenticate with X-TheRundown-Key (recommended) or key=. Returned books,
-    /// player props, live periods and data delay respect the subscription. Requires Ultra+ API
-    /// access (Ultra, Super, Mega, Max or Enterprise); the web product separately requires Pro+.
-    /// API denial is {"error":"Fair-value consensus requires Ultra plan or
-    /// higher","upgrade_url":"/pricing/api"}; web denial uses Pro and /pricing/plans.
+    /// Returns the fair value of markets with two sides, before the start of a game: each side's
+    /// chance of winning without the sportsbooks' margin, and the price that fits it. It's the
+    /// average of several sportsbooks. Exchanges don't count, but the answer shows how their
+    /// prices compare with it. Use it for moneylines, spreads, and totals, not for player props
+    /// or team totals. A sportsbook counts only if it has a price on both sides and a margin of
+    /// at most 15%.
     ///
     /// - `event_id`: the `event_id` of the game, from any list of events. Required.
     ///
@@ -167,12 +167,12 @@ impl Odds<'_> {
 
     /// Gets event fair-value consensus.
     ///
-    /// Get de-vigged fair-value sportsbook consensus and exchange-price cross-checks for prematch
-    /// two-way markets. Authenticate with X-TheRundown-Key (recommended) or key=. Returned books,
-    /// player props, live periods and data delay respect the subscription. Requires Ultra+ API
-    /// access (Ultra, Super, Mega, Max or Enterprise); the web product separately requires Pro+.
-    /// API denial is {"error":"Fair-value consensus requires Ultra plan or
-    /// higher","upgrade_url":"/pricing/api"}; web denial uses Pro and /pricing/plans.
+    /// Returns the fair value of markets with two sides, before the start of a game: each side's
+    /// chance of winning without the sportsbooks' margin, and the price that fits it. It's the
+    /// average of several sportsbooks. Exchanges don't count, but the answer shows how their
+    /// prices compare with it. Use it for moneylines, spreads, and totals, not for player props
+    /// or team totals. A sportsbook counts only if it has a price on both sides and a margin of
+    /// at most 15%.
     ///
     /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
@@ -202,12 +202,12 @@ impl Odds<'_> {
 
     /// Gets fair-value consensus by sport and date.
     ///
-    /// Get de-vigged fair-value sportsbook consensus and exchange-price cross-checks for prematch
-    /// two-way markets. Authenticate with X-TheRundown-Key (recommended) or key=. Returned books,
-    /// player props, live periods and data delay respect the subscription. Requires Ultra+ API
-    /// access (Ultra, Super, Mega, Max or Enterprise); the web product separately requires Pro+.
-    /// API denial is {"error":"Fair-value consensus requires Ultra plan or
-    /// higher","upgrade_url":"/pricing/api"}; web denial uses Pro and /pricing/plans.
+    /// Returns the fair value of markets with two sides, before the start of a game: each side's
+    /// chance of winning without the sportsbooks' margin, and the price that fits it. It's the
+    /// average of several sportsbooks. Exchanges don't count, but the answer shows how their
+    /// prices compare with it. Use it for moneylines, spreads, and totals, not for player props
+    /// or team totals. A sportsbook counts only if it has a price on both sides and a margin of
+    /// at most 15%.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -244,12 +244,11 @@ impl Odds<'_> {
 
     /// Gets cross-venue dislocations.
     ///
-    /// Scan a single event for ranked positive-edge dislocations where prediction exchanges (such
-    /// as Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini, Matchbook, and Onyx Odds)
-    /// or retail sportsbooks quote a price richer than the de-vigged fair-value sportsbook
-    /// consensus across all prematch markets (moneyline, spread, total, halves/quarters, team
-    /// totals, player props, and 3-way markets). Served from an event-driven in-memory engine
-    /// (meta.source=memory). Authenticate with X-TheRundown-Key (recommended) or key=.
+    /// Finds prices of one game that pay more than the fair value, before the start. It looks at
+    /// exchanges such as Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini, Fanatics
+    /// Markets, Matchbook, and Onyx Odds, or at sportsbooks if you set `venue_type`. The [fair
+    /// value](https://docs.therundown.io/guides/fair-value-consensus) is the average of several
+    /// sportsbooks without their margin. The largest difference comes first.
     ///
     /// - `event_id`: the `event_id` of the game, from any list of events. Required.
     ///
@@ -278,12 +277,11 @@ impl Odds<'_> {
 
     /// Gets event cross-venue dislocations.
     ///
-    /// Path-parameter equivalent of GET /api/v2/odds/dislocations. Scans a single event for
-    /// ranked positive-edge dislocations across prediction exchanges (such as Kalshi, Polymarket,
-    /// Polymarket US, Novig, ProphetX, Gemini, Matchbook, and Onyx Odds) and/or retail
-    /// sportsbooks versus de-vigged fair-value sportsbook consensus across all prematch markets
-    /// (moneyline, spread, total, halves/quarters, team totals, player props, and 3-way). Served
-    /// from an event-driven in-memory engine (meta.source=memory).
+    /// Finds prices of one game that pay more than the fair value, before the start. It looks at
+    /// exchanges such as Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini, Fanatics
+    /// Markets, Matchbook, and Onyx Odds, or at sportsbooks if you set `venue_type`. The [fair
+    /// value](https://docs.therundown.io/guides/fair-value-consensus) is the average of several
+    /// sportsbooks without their margin. The largest difference comes first.
     ///
     /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
@@ -312,12 +310,11 @@ impl Odds<'_> {
 
     /// Gets cross-venue dislocations by sport and date.
     ///
-    /// Scan an entire prematch sport/date slate for ranked positive-edge dislocations across
-    /// prediction exchanges (such as Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini,
-    /// Matchbook, and Onyx Odds) and/or retail sportsbooks versus de-vigged fair-value sportsbook
-    /// consensus across all prematch markets (moneyline, spread, total, halves/quarters, team
-    /// totals, player props, and 3-way). Served from an event-driven in-memory engine
-    /// (meta.source=memory). Authenticate with X-TheRundown-Key (recommended) or key=.
+    /// Finds prices that pay more than the fair value, in all games of a sport on one day, before
+    /// their start. It looks at exchanges such as Kalshi, Polymarket, Polymarket US, Novig,
+    /// ProphetX, Gemini, Fanatics Markets, Matchbook, and Onyx Odds, or at sportsbooks if you set
+    /// `venue_type`. The [fair value](https://docs.therundown.io/guides/fair-value-consensus) is
+    /// the average of several sportsbooks without their margin.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -356,10 +353,10 @@ impl Odds<'_> {
 
     /// Gets a fixed V2 odds showcase sample.
     ///
-    /// Returns a fixed, marked single-event V2 odds showcase for schema and coverage evaluation.
-    /// Authenticate with X-TheRundown-Key (recommended) or key=. Consumes zero data points, so
-    /// the response has no X-Datapoints header. Accessible even after a Free API key reaches its
-    /// daily or monthly data-point cap.
+    /// Returns a fixed sample: the odds of one game in the V2 format, so you can see what the API
+    /// has. You need a valid key (`X-TheRundown-Key` header, or the older `key` query parameter).
+    /// The request uses no data points, so the response has no `X-Datapoints` header. A Free key
+    /// can load it even after it has used up its data points for the day or the month.
     ///
     /// `GET /api/v2/odds/sample`.
     pub fn sample(&self) -> OddsSampleRequest {
@@ -371,12 +368,12 @@ impl Odds<'_> {
 
     /// Gets steamers.
     ///
-    /// Find open prices with the largest absolute implied-probability movements in a bounded
-    /// recent window. Authenticate with X-TheRundown-Key (recommended) or key=. Returned books,
-    /// player props, live periods and data delay respect the subscription. No extra product-tier
-    /// gate applies beyond the subscription's allowed data. X-Datapoints is the number of
-    /// returned result rows; repeated prices nested within a bulk best-line row are not counted
-    /// again. Results are ordered by move_bps descending, then updated_at descending.
+    /// Returns the open prices that moved most in the last `window_minutes`. A move is the change
+    /// in the chance of winning that the price stands for. Send your key in the
+    /// `X-TheRundown-Key` header (recommended) or as the `key` query parameter. Your plan decides
+    /// which sportsbooks, player props, and in-play periods you get, and how much the data is
+    /// delayed. Every plan can use this route. Each row costs one data point. The biggest move
+    /// (`move_bps`) comes first, and between equal moves the newest.
     ///
     /// - `sport_id`: the sport ID. Required.
     ///
@@ -397,12 +394,12 @@ impl Odds<'_> {
 
     /// Gets steamers by sport and date.
     ///
-    /// Find open prices with the largest absolute implied-probability movements in a bounded
-    /// recent window. Authenticate with X-TheRundown-Key (recommended) or key=. Returned books,
-    /// player props, live periods and data delay respect the subscription. No extra product-tier
-    /// gate applies beyond the subscription's allowed data. X-Datapoints is the number of
-    /// returned result rows; repeated prices nested within a bulk best-line row are not counted
-    /// again. Results are ordered by move_bps descending, then updated_at descending.
+    /// Returns the open prices that moved most in the last `window_minutes`. A move is the change
+    /// in the chance of winning that the price stands for. Send your key in the
+    /// `X-TheRundown-Key` header (recommended) or as the `key` query parameter. Your plan decides
+    /// which sportsbooks, player props, and in-play periods you get, and how much the data is
+    /// delayed. Every plan can use this route. Each row costs one data point. The biggest move
+    /// (`move_bps`) comes first, and between equal moves the newest.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -427,12 +424,12 @@ impl Odds<'_> {
 
     /// Gets outliers.
     ///
-    /// Compare one book's open prices against matching prices at other eligible books.
-    /// Authenticate with X-TheRundown-Key (recommended) or key=. Returned books, player props,
-    /// live periods and data delay respect the subscription. No extra product-tier gate applies
-    /// beyond the subscription's allowed data and date window. X-Datapoints is the number of
-    /// returned result rows; repeated prices nested within a bulk best-line row are not counted
-    /// again.
+    /// Shows where the open prices of one sportsbook differ from the average of the other
+    /// sportsbooks. Send your key in the `X-TheRundown-Key` header (recommended) or as the `key`
+    /// query parameter. Your plan decides which sportsbooks, player props, and in-play periods
+    /// you get, and how much the data is delayed. Every plan can use this route, within its
+    /// history window. Each row costs one data point. The average is taken from the prices as
+    /// they are, with the sportsbooks' margin in them.
     ///
     /// - `sport_id`: the sport ID. Required.
     /// - `affiliate_id`: the sportsbook whose prices you want to compare with the others, by its
@@ -465,12 +462,12 @@ impl Odds<'_> {
 
     /// Gets outliers by sport and date.
     ///
-    /// Compare one book's open prices against matching prices at other eligible books.
-    /// Authenticate with X-TheRundown-Key (recommended) or key=. Returned books, player props,
-    /// live periods and data delay respect the subscription. No extra product-tier gate applies
-    /// beyond the subscription's allowed data and date window. X-Datapoints is the number of
-    /// returned result rows; repeated prices nested within a bulk best-line row are not counted
-    /// again.
+    /// Shows where the open prices of one sportsbook differ from the average of the other
+    /// sportsbooks. Send your key in the `X-TheRundown-Key` header (recommended) or as the `key`
+    /// query parameter. Your plan decides which sportsbooks, player props, and in-play periods
+    /// you get, and how much the data is delayed. Every plan can use this route, within its
+    /// history window. Each row costs one data point. The average is taken from the prices as
+    /// they are, with the sportsbooks' margin in them.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -512,12 +509,12 @@ impl Odds<'_> {
 
     /// Finds a same-book parlay price.
     ///
-    /// Compare the mathematical combined price across books that currently have every requested
-    /// leg open. This is a read-only calculation and does not place a bet. Authenticate with
-    /// X-TheRundown-Key (recommended) or key=. Returned books, player props, live periods and
-    /// data delay respect the subscription. No separate Pro gate applies; ordinary plan
-    /// data/period/prop restrictions still apply. A request needs 2 to 25 legs. Each returned
-    /// book costs one data point. The two routes are aliases of the same handler.
+    /// Returns the combined price of a parlay at each sportsbook that has all of its legs open.
+    /// It's the product of the single prices. The API places no bet, and the sportsbook may not
+    /// accept this parlay. Send your key in the `X-TheRundown-Key` header (recommended) or as the
+    /// `key` query parameter. Your plan decides which sportsbooks, player props, and in-play
+    /// periods you get, and how much the data is delayed. Every plan can use this route. A
+    /// request needs 2 to 25 legs. Each sportsbook in the answer costs one data point.
     ///
     /// - `body`: the request body.
     ///
@@ -534,12 +531,12 @@ impl Odds<'_> {
 
     /// Finds a same-book parlay price (alias).
     ///
-    /// Compare the mathematical combined price across books that currently have every requested
-    /// leg open. This is a read-only calculation and does not place a bet. Authenticate with
-    /// X-TheRundown-Key (recommended) or key=. Returned books, player props, live periods and
-    /// data delay respect the subscription. No separate Pro gate applies; ordinary plan
-    /// data/period/prop restrictions still apply. A request needs 2 to 25 legs. Each returned
-    /// book costs one data point. The two routes are aliases of the same handler.
+    /// Returns the combined price of a parlay at each sportsbook that has all of its legs open.
+    /// It's the product of the single prices. The API places no bet, and the sportsbook may not
+    /// accept this parlay. Send your key in the `X-TheRundown-Key` header (recommended) or as the
+    /// `key` query parameter. Your plan decides which sportsbooks, player props, and in-play
+    /// periods you get, and how much the data is delayed. Every plan can use this route. A
+    /// request needs 2 to 25 legs. Each sportsbook in the answer costs one data point.
     ///
     /// - `body`: the request body.
     ///
@@ -597,7 +594,8 @@ impl OddsBestLineRequest {
     }
 
     /// Only this team, player, or result. Without it, all are ranked together, and `best` can be
-    /// either side. On a moneyline that is usually the underdog.
+    /// either side. On a moneyline that is usually the underdog. On a player prop or a team
+    /// total, one ID has both the over and the under: pick one with `line`.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
@@ -609,8 +607,8 @@ impl OddsBestLineRequest {
         self
     }
 
-    /// Only this side of the market in this game, by the `market_participant_id` that each price
-    /// in the answer has.
+    /// Only the prices with this `market_participant_id`. Every sportsbook has its own numbers,
+    /// so you get only one sportsbook. To compare sportsbooks, use `participant_id`.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
@@ -618,15 +616,18 @@ impl OddsBestLineRequest {
 
     /// Which number comes first on a total. Without it, or with `under`, the highest does. With
     /// `over`, the lowest does, so send it when you look for an Over. Between equal numbers, the
-    /// better price comes first. It does not filter: prices for both sides come back.
+    /// better price comes first. It does not filter: prices for both sides come back. On a player
+    /// prop or a team total, `best` can still be the other side, so pick the side with `line`
+    /// instead.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
-    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Omit to allow
-    /// main-line ranking.
+    /// Exact line to match. On a player prop or a team total, the line names the side too: `Over
+    /// 25.5`, `Under 25.5`, `Yes`, or `No`. The number alone finds nothing there. Positive
+    /// spreads need their plus sign, such as `+3.5`, and a pick'em is `+0`. If you write the URL
+    /// yourself, send `Over%2025.5`, `%2B3.5`, or `%2B0`. Without it, the main lines are ranked.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -645,8 +646,9 @@ impl OddsBestLineRequest {
     }
 
     /// How many ranked prices to return, 25 by default. Every side of the market counts, so 25
-    /// can leave out sportsbooks. To rank one side, add `participant_id`. A value above 100
-    /// counts as 100. A value below 1, or one that isn't a whole number, counts as 25.
+    /// can leave out sportsbooks. To rank one side, add `participant_id`, and on a player prop or
+    /// a team total `line` too. A value above 100 counts as 100. A value below 1, or one that
+    /// isn't a whole number, counts as 25.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -738,7 +740,8 @@ impl OddsBestLineForEventRequest {
     }
 
     /// Only this team, player, or result. Without it, all are ranked together, and `best` can be
-    /// either side. On a moneyline that is usually the underdog.
+    /// either side. On a moneyline that is usually the underdog. On a player prop or a team
+    /// total, one ID has both the over and the under: pick one with `line`.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
@@ -750,8 +753,8 @@ impl OddsBestLineForEventRequest {
         self
     }
 
-    /// Only this side of the market in this game, by the `market_participant_id` that each price
-    /// in the answer has.
+    /// Only the prices with this `market_participant_id`. Every sportsbook has its own numbers,
+    /// so you get only one sportsbook. To compare sportsbooks, use `participant_id`.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
@@ -759,15 +762,18 @@ impl OddsBestLineForEventRequest {
 
     /// Which number comes first on a total. Without it, or with `under`, the highest does. With
     /// `over`, the lowest does, so send it when you look for an Over. Between equal numbers, the
-    /// better price comes first. It does not filter: prices for both sides come back.
+    /// better price comes first. It does not filter: prices for both sides come back. On a player
+    /// prop or a team total, `best` can still be the other side, so pick the side with `line`
+    /// instead.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
-    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Omit to allow
-    /// main-line ranking.
+    /// Exact line to match. On a player prop or a team total, the line names the side too: `Over
+    /// 25.5`, `Under 25.5`, `Yes`, or `No`. The number alone finds nothing there. Positive
+    /// spreads need their plus sign, such as `+3.5`, and a pick'em is `+0`. If you write the URL
+    /// yourself, send `Over%2025.5`, `%2B3.5`, or `%2B0`. Without it, the main lines are ranked.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -786,8 +792,9 @@ impl OddsBestLineForEventRequest {
     }
 
     /// How many ranked prices to return, 25 by default. Every side of the market counts, so 25
-    /// can leave out sportsbooks. To rank one side, add `participant_id`. A value above 100
-    /// counts as 100. A value below 1, or one that isn't a whole number, counts as 25.
+    /// can leave out sportsbooks. To rank one side, add `participant_id`, and on a player prop or
+    /// a team total `line` too. A value above 100 counts as 100. A value below 1, or one that
+    /// isn't a whole number, counts as 25.
     pub fn limit(mut self, value: i64) -> Self {
         self.limit = Some(value);
         self
@@ -880,7 +887,8 @@ impl OddsBestLinesRequest {
         self
     }
 
-    /// Only this team, player, or result, in every game of the day.
+    /// Only this team, player, or result, in every game of the day. On a player prop or a team
+    /// total, one ID has both the over and the under: pick one with `line`.
     pub fn participant_id(mut self, value: i64) -> Self {
         self.participant_id = Some(value);
         self
@@ -892,8 +900,8 @@ impl OddsBestLinesRequest {
         self
     }
 
-    /// Only this side of the market in this game, by the `market_participant_id` that each price
-    /// in the answer has.
+    /// Only the prices with this `market_participant_id`. Every sportsbook has its own numbers,
+    /// so you get only one sportsbook. To compare sportsbooks, use `participant_id`.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
@@ -901,15 +909,19 @@ impl OddsBestLinesRequest {
 
     /// Which number comes first on a total. Without it, or with `under`, the highest does. With
     /// `over`, the lowest does, so send it when you look for an Over. Between equal numbers, the
-    /// better price comes first. It does not filter: prices for both sides come back.
+    /// better price comes first. It does not filter: prices for both sides come back. On a player
+    /// prop or a team total, the over and the under share one row, and `best` can be either, so
+    /// pick the side with `line` instead.
     pub fn side(mut self, value: TotalSide) -> Self {
         self.side = Some(value);
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
-    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Omit to rank main
-    /// lines by bettor-favorable line, then price.
+    /// Exact line to match. On a player prop or a team total, the line names the side too: `Over
+    /// 25.5`, `Under 25.5`, `Yes`, or `No`. The number alone finds nothing there. Positive
+    /// spreads need their plus sign, such as `+3.5`, and a pick'em is `+0`. If you write the URL
+    /// yourself, send `Over%2025.5`, `%2B3.5`, or `%2B0`. Without it, the main lines are ranked,
+    /// by the better number first, then by price.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -941,9 +953,11 @@ impl OddsBestLinesRequest {
         self
     }
 
-    /// How many prices the route reads before it looks for the best ones, 10000 by default. With
-    /// a small number, rows and better prices can be missing. A value above 20000 counts as
-    /// 20000. A value below 1, or one that isn't a whole number, counts as 10000.
+    /// How many prices the route reads before it looks for the best ones, 10000 by default. It
+    /// starts with the earliest games. If the number is too small, the latest games are missing,
+    /// without a warning, and the last game can have a wrong best price. So send 20000 with
+    /// `include_alternates=true`. A value above 20000 counts as 20000. A value below 1, or one
+    /// that isn't a whole number, counts as 10000.
     pub fn sample_limit(mut self, value: i64) -> Self {
         self.sample_limit = Some(value);
         self
@@ -1054,8 +1068,9 @@ impl OddsConsensusRequest {
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
-    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`.
+    /// Exact line to match, such as `214.5` for a total. Leave it out on a spread: the two teams
+    /// have different lines, such as `+4.5` and `-4.5`, so one of them is missing and there is no
+    /// fair value. To get every number of a spread, send `include_alternates=true`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1211,8 +1226,9 @@ impl OddsConsensusForEventRequest {
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
-    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`.
+    /// Exact line to match, such as `214.5` for a total. Leave it out on a spread: the two teams
+    /// have different lines, such as `+4.5` and `-4.5`, so one of them is missing and there is no
+    /// fair value. To get every number of a spread, send `include_alternates=true`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1381,8 +1397,9 @@ impl OddsConsensusByDateRequest {
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
-    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`.
+    /// Exact line to match, such as `214.5` for a total. Leave it out on a spread: the two teams
+    /// have different lines, such as `+4.5` and `-4.5`, so one of them is missing and there is no
+    /// fair value. To get every number of a spread, send `include_alternates=true`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1454,9 +1471,10 @@ impl OddsConsensusByDateRequest {
         self
     }
 
-    /// How many prices the route reads, 10000 by default. With a small number, rows can be
-    /// missing. A value above 20000 counts as 20000. A value below 1, or one that isn't a whole
-    /// number, counts as 10000.
+    /// How many prices the route reads, 10000 by default. It starts with the earliest games. If
+    /// the number is too small, the latest games are missing, without a warning. So send 20000
+    /// with `include_alternates=true`. A value above 20000 counts as 20000. A value below 1, or
+    /// one that isn't a whole number, counts as 10000.
     pub fn sample_limit(mut self, value: i64) -> Self {
         self.sample_limit = Some(value);
         self
@@ -1562,8 +1580,9 @@ impl OddsDislocationsRequest {
 
     /// Exact line to match. Keeps only the rows at this line; both sides are still priced, also
     /// when the other side has another line. Positive spreads need their plus sign, such as
-    /// `+3.5`, and a pick'em is `+0`. If you write the URL yourself, send that as `%2B3.5` or
-    /// `%2B0`.
+    /// `+3.5`, and a pick'em is `+0`. On a player prop or a team total, the line names the side
+    /// too: `Over 25.5`, `Under 25.5`, `Yes`, or `No`. The number alone finds nothing there. If
+    /// you write the URL yourself, send `Over%2025.5`, `%2B3.5`, or `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1721,8 +1740,9 @@ impl OddsDislocationsForEventRequest {
 
     /// Exact line to match. Keeps only the rows at this line; both sides are still priced, also
     /// when the other side has another line. Positive spreads need their plus sign, such as
-    /// `+3.5`, and a pick'em is `+0`. If you write the URL yourself, send that as `%2B3.5` or
-    /// `%2B0`.
+    /// `+3.5`, and a pick'em is `+0`. On a player prop or a team total, the line names the side
+    /// too: `Over 25.5`, `Under 25.5`, `Yes`, or `No`. The number alone finds nothing there. If
+    /// you write the URL yourself, send `Over%2025.5`, `%2B3.5`, or `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -1895,8 +1915,9 @@ impl OddsDislocationsByDateRequest {
 
     /// Exact line to match. Keeps only the rows at this line; both sides are still priced, also
     /// when the other side has another line. Positive spreads need their plus sign, such as
-    /// `+3.5`, and a pick'em is `+0`. If you write the URL yourself, send that as `%2B3.5` or
-    /// `%2B0`.
+    /// `+3.5`, and a pick'em is `+0`. On a player prop or a team total, the line names the side
+    /// too: `Over 25.5`, `Under 25.5`, `Yes`, or `No`. The number alone finds nothing there. If
+    /// you write the URL yourself, send `Over%2025.5`, `%2B3.5`, or `%2B0`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -2298,8 +2319,8 @@ impl OddsOutliersRequest {
         self
     }
 
-    /// Only this side of the market in one game, by its `market_participant_id`. Works only with
-    /// `market_id`.
+    /// Only this team, player, or result in one game, by the `market_participant_id` it has at
+    /// this sportsbook. Works only with `market_id`.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
@@ -2311,9 +2332,10 @@ impl OddsOutliersRequest {
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
-    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Applied only when
-    /// market_id is supplied.
+    /// Exact line to match. On a player prop or a team total, the line names the side too: `Over
+    /// 25.5`, `Under 25.5`, `Yes`, or `No`. The number alone finds nothing there. Positive
+    /// spreads need their plus sign, such as `+3.5`, and a pick'em is `+0`. If you write the URL
+    /// yourself, send `Over%2025.5`, `%2B3.5`, or `%2B0`. Works only with `market_id`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self
@@ -2466,8 +2488,8 @@ impl OddsOutliersByDateRequest {
         self
     }
 
-    /// Only this side of the market in one game, by its `market_participant_id`. Works only with
-    /// `market_id`.
+    /// Only this team, player, or result in one game, by the `market_participant_id` it has at
+    /// this sportsbook. Works only with `market_id`.
     pub fn market_participant_id(mut self, value: i64) -> Self {
         self.market_participant_id = Some(value);
         self
@@ -2479,9 +2501,10 @@ impl OddsOutliersByDateRequest {
         self
     }
 
-    /// Exact line to match. Positive spreads need their plus sign, such as `+3.5`, and a pick'em
-    /// is `+0`. If you write the URL yourself, send that as `%2B3.5` or `%2B0`. Applied only when
-    /// market_id is supplied.
+    /// Exact line to match. On a player prop or a team total, the line names the side too: `Over
+    /// 25.5`, `Under 25.5`, `Yes`, or `No`. The number alone finds nothing there. Positive
+    /// spreads need their plus sign, such as `+3.5`, and a pick'em is `+0`. If you write the URL
+    /// yourself, send `Over%2025.5`, `%2B3.5`, or `%2B0`. Works only with `market_id`.
     pub fn line(mut self, value: impl ToString) -> Self {
         self.line = Some(value.to_string());
         self

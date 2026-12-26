@@ -20,12 +20,11 @@ pub struct Public<'a> {
 impl Public<'_> {
     /// Gets public delayed odds.
     ///
-    /// Get keyless, deliberately limited odds with prices delayed by at least 10 minutes. Only
-    /// books 19 (DraftKings), 22 (BetMGM), and 23 (FanDuel) are exposed, at most 40 events and
-    /// three delayed in-play games per sport. Upcoming games normally cover today through six
+    /// Returns a small set of odds without an API key. The prices are at least 10 minutes old.
+    /// You get DraftKings (`19`), BetMGM (`22`), and FanDuel (`23`), and per sport at most 40
+    /// events and at most three games in play. Upcoming games normally cover today through six
     /// days ahead in America/Chicago. These three books have not priced sport 45, so its markets
-    /// arrays are empty. Snapshot scope filters are ignored; odds_format changes presentation
-    /// only.
+    /// arrays are empty. Filters are ignored; only `odds_format` works.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -43,12 +42,12 @@ impl Public<'_> {
 
     /// Gets public schedule and finals.
     ///
-    /// Get a keyless cached schedule without odds or bookmaker data: upcoming/in-progress games
-    /// today through six days ahead, plus completed games from the past seven days in
-    /// America/Chicago. Coupe de France (sport 45) looks 21 days ahead. FBS/Division I filters
-    /// apply to NCAAF/NCAAB. Snapshots are built in five-minute generations; the newest available
-    /// generation within 30 minutes may be served. Scope query filters are ignored. No
-    /// authentication or data-point billing applies.
+    /// Returns a schedule without an API key and without odds: games in play, games of today and
+    /// the next six days, and finished games of the past seven days. Days are days in the
+    /// America/Chicago time zone. Coupe de France (sport 45) looks 21 days ahead. FBS/Division I
+    /// filters apply to NCAAF/NCAAB. We build it every five minutes, and an answer can be up to
+    /// 30 minutes old. Filters are ignored. The request uses no data points. You can't add other
+    /// sports or sportsbooks.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -66,12 +65,12 @@ impl Public<'_> {
 
     /// Gets one public schedule event.
     ///
-    /// Get one event from the keyless schedule snapshot. The list field identifies upcoming or
-    /// finals. A final may include the three public books' opening_markets and closing_markets
-    /// for full-game markets 1/2/3; a missing book/market/side is omitted, and the final's line
-    /// cache can take about an hour to warm. The route does not read live database prices and
-    /// returns 404 when the event is outside the stored window. No authentication or data-point
-    /// billing applies.
+    /// Returns one event of the public schedule, without an API key. `list` says whether it is in
+    /// `upcoming` or `finals`. A finished game can have `opening_markets` and `closing_markets`
+    /// of the three public sportsbooks for the moneyline, spread, and total; they can arrive up
+    /// to about an hour after the end. What a sportsbook didn't offer is left out. An event
+    /// outside the days of the schedule gives `404`. The request uses no data points. You can't
+    /// add other sports or sportsbooks.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.
@@ -92,12 +91,12 @@ impl Public<'_> {
 
     /// Gets a public tournament schedule.
     ///
-    /// Get the allowlisted tournament's fixture schedule and scores without odds, markets or
-    /// entitled live-game-state data. The current allowlist is fifa (FIFA World Cup 2026, June
-    /// 11, July 19 inclusive UTC). The whole response is cached 15 seconds; score overlay has its
-    /// own 10-second cache. This is a cached public schedule/score route, not a real-time priced
-    /// data feed. No authentication or data-point billing applies. Sport/tournament and book
-    /// allowlists are fixed; requesting a wider scope does not expand them.
+    /// Returns the games and scores of a tournament, without an API key and without odds. The
+    /// only tournament is `fifa` (FIFA World Cup 2026, June 11 to July 19, UTC days). We cache
+    /// the answer for 15 seconds and the scores for 10 seconds. The request uses no data points.
+    /// You can't add other sports or sportsbooks. In the default odds format, every `200` carries
+    /// an `ETag`. Send it back in `If-None-Match`, and an unchanged response returns `304` with
+    /// no body.
     ///
     /// - `tournament`: the name of the tournament. Only `fifa` is available.
     ///

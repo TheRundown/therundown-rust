@@ -16,11 +16,9 @@ pub struct Players<'a> {
 impl Players<'_> {
     /// Gets a player by ID.
     ///
-    /// Returns normalized player records for a canonical player ID. The response retains the
-    /// players array wrapper even for a single ID; an unknown player produces an empty array.
-    /// Authenticate server-side using X-TheRundown-Key, or the legacy key query parameter.
-    /// Availability, bookmaker/period filters, history depth and data delay follow the API key's
-    /// plan. This endpoint consumes zero data points.
+    /// Returns one player, inside a `players` array. An unknown ID gives an empty array. Call the
+    /// API from your server, with your key in the `X-TheRundown-Key` header. The older `key`
+    /// query parameter works too. This request uses no data points.
     ///
     /// - `player_id`: the player's ID, from a list of players.
     ///

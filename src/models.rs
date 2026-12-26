@@ -48,8 +48,8 @@ pub struct SportsResponse {
 #[serde(default)]
 #[non_exhaustive]
 pub struct SportDates {
-    /// One entry per caller-local day with events, in ascending order. Lists today and later
-    /// days, plus the previous day while one of its events is still unfinished.
+    /// One entry per day with events, the earliest first. `offset` sets your time zone. The list
+    /// has today and later days, and the day before while one of its events isn't finished.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -179,9 +179,9 @@ pub struct EventsSnapshotMeta {
     /// request.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delta_last_id: Option<IntOrString>,
-    /// Opaque enabled-sportsbook visibility token. Retain it with the snapshot and pass it to
-    /// polling requests as affiliate_visibility_token; a changed token requires replacing
-    /// retained state.
+    /// Stands for the set of sportsbooks that were available when this response was built. Send
+    /// it as `affiliate_visibility_token` with every request for changes. When it is out of date,
+    /// you get `409`: load your data again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_visibility_token: Option<String>,
 }
@@ -191,7 +191,8 @@ pub struct EventsSnapshotMeta {
 #[serde(default)]
 #[non_exhaustive]
 pub struct CricketInningsScore {
-    /// Innings number, starting at 1.
+    /// Innings of the match, starting at 1: the side that batted first has `1`, the other side
+    /// `2`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inning: Option<i64>,
     /// Runs scored in the innings.
@@ -210,7 +211,7 @@ pub struct CricketInningsScore {
 #[serde(default)]
 #[non_exhaustive]
 pub struct Score {
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Event status. Common values: STATUS_SCHEDULED, STATUS_IN_PROGRESS, STATUS_FINAL,
@@ -280,13 +281,13 @@ pub struct Score {
     /// Timestamp of the most recent update to this record, in UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
-    /// Home side's score for each innings. Cricket only.
+    /// Home side's score for each innings. Cricket only; `null` until the home side has batted.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
     )]
     pub cricket_score_home_by_period: Vec<CricketInningsScore>,
-    /// Away side's score for each innings. Cricket only.
+    /// Away side's score for each innings. Cricket only; `null` until the away side has batted.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -314,7 +315,7 @@ pub struct Score {
     pub cricket_overs_away: Option<f64>,
 }
 
-/// Normalized team or competitor profile used across sportsbooks.
+/// A team or competitor. Its ID is the same for every sportsbook.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -573,7 +574,7 @@ pub struct MarketResponse {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PlayParticipant {
-    /// Normalized player ID: joins to the players endpoints.
+    /// The player's ID, as on the player routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player_id: Option<i64>,
     /// Display name of the play participant.
@@ -642,7 +643,7 @@ pub struct LastPlayRef {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PlayPlayerSummary {
-    /// Normalized player identifier returned by roster or player endpoints.
+    /// The player's ID, as on the team and player routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player_id: Option<i64>,
     /// Player display name.
@@ -739,11 +740,11 @@ pub struct LiveGameStateBasketball {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_timeouts: Option<i64>,
     /// Whether the home team is currently in the bonus. Sent for the NBA and for some college
-    /// games. In college games, use it only if `home_timeouts` is there too.
+    /// games.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_in_bonus: Option<bool>,
     /// Whether the away team is currently in the bonus. Sent for the NBA and for some college
-    /// games. In college games, use it only if `home_timeouts` is there too.
+    /// games.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_in_bonus: Option<bool>,
 }
@@ -865,7 +866,7 @@ pub struct LiveGameStateTennis {
 #[serde(default)]
 #[non_exhaustive]
 pub struct LiveGameState {
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -922,16 +923,16 @@ pub struct LiveGameState {
     pub tennis: Option<LiveGameStateTennis>,
 }
 
-/// Canonical event with teams, score and market-based odds.
+/// An event with teams, score, and markets.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Event {
-    /// Canonical event identifier string used by V2 endpoints, filters, and delta feeds.
+    /// The event's ID. Send it unchanged in requests and filters, and use it to match updates to
+    /// the event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
-    /// Compatibility identifier retained for older integrations. Do not assume it matches
-    /// `event_id`.
+    /// An older ID of the event. Don't use it in requests: send `event_id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_uuid: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -1135,7 +1136,7 @@ pub struct BestLinePeriod {
 #[serde(default)]
 #[non_exhaustive]
 pub struct BestLineResponse {
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Moneyline quotes for this period.
@@ -1300,7 +1301,7 @@ pub struct Play {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PlaysResponse {
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -1325,7 +1326,7 @@ pub struct PlaysResponse {
     pub latest_play_id: Option<i64>,
 }
 
-/// Legacy delta continuation metadata.
+/// The cursor for your next request for changes, and what goes with it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -1334,9 +1335,9 @@ pub struct DeltaMeta {
     /// request.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delta_last_id: Option<String>,
-    /// Opaque enabled-sportsbook visibility token. Retain it with the snapshot and pass it to
-    /// polling requests as affiliate_visibility_token; a changed token requires replacing
-    /// retained state.
+    /// Stands for the set of sportsbooks that were available when this response was built. Send
+    /// it as `affiliate_visibility_token` with every request for changes. When it is out of date,
+    /// you get `409`: load your data again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_visibility_token: Option<String>,
     /// Sent only by the delta endpoints. `true` when the request left out
@@ -1561,7 +1562,7 @@ pub struct EventMarket {
 #[serde(default)]
 #[non_exhaustive]
 pub struct MarketHistoryMeta {
-    /// Canonical event identifier. Sent on event history only.
+    /// The event's ID. Sent on event history only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Number of records reported for this response.
@@ -1571,8 +1572,8 @@ pub struct MarketHistoryMeta {
     /// /api/v2/markets/history`, which has no paging.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_more: Option<bool>,
-    /// Opaque token for the next page of event history. Present only when `has_more` is `true`.
-    /// Pass it back unchanged as `cursor`.
+    /// The token for the next page of event history. Sent only when `has_more` is `true`. Send it
+    /// back unchanged as `cursor`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
 }
@@ -1593,7 +1594,7 @@ pub struct MarketLinePriceHistory {
     /// Identifier of the current book price whose stored history is returned.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_line_price_id: Option<i64>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -1602,7 +1603,7 @@ pub struct MarketLinePriceHistory {
     /// Sportsbook or exchange identifier returned by the affiliates directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_id: Option<i64>,
-    /// Identifier of the participant association within the event market.
+    /// The participant in this market at this sportsbook. Every sportsbook has its own number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_participant_id: Option<i64>,
     /// Market definition identifier returned by the markets directory.
@@ -1633,7 +1634,7 @@ pub struct MarketLinePriceHistory {
     pub change_type: Option<String>,
     /// Whether this line was the sportsbook's main line when the row was written. Always present.
     /// To reconstruct main-line moves, keep rows with `is_main_line` = true (or pass
-    /// `main_line=true`), sort by `updated_at`, and each change of `line` for a participant is a
+    /// `main_line=true`), sort by `id`, and each change of `line` for a participant is a
     /// main-line move at that timestamp.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_main_line: Option<bool>,
@@ -1663,7 +1664,7 @@ pub struct MarketHistoryResponse {
 #[serde(default)]
 #[non_exhaustive]
 pub struct OpeningPricesMeta {
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Number of records reported for this response.
@@ -1751,7 +1752,7 @@ pub struct OpeningPricesResponse {
 #[serde(default)]
 #[non_exhaustive]
 pub struct ChartMeta {
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Market definition identifier returned by the markets directory.
@@ -1876,9 +1877,9 @@ pub struct MarketDeltaMeta {
     /// of the feed, so with narrow filters a response can be empty and still say `true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_more: Option<bool>,
-    /// Opaque enabled-sportsbook visibility token. Retain it with the snapshot and pass it to
-    /// polling requests as affiliate_visibility_token; a changed token requires replacing
-    /// retained state.
+    /// Stands for the set of sportsbooks that were available when this response was built. Send
+    /// it as `affiliate_visibility_token` with every request for changes. When it is out of date,
+    /// you get `409`: load your data again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_visibility_token: Option<String>,
     /// Sent only by the delta endpoints. `true` when the request left out
@@ -1896,7 +1897,7 @@ pub struct MarketDeltaEntry {
     /// Identifier of this market delta entry record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<i64>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -1911,7 +1912,7 @@ pub struct MarketDeltaEntry {
     /// Display name of the market.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_name: Option<String>,
-    /// Normalized participant ID (team_id, player_id, or result_id).
+    /// The participant's ID: the ID of a team, a player, or a result.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<i64>,
     /// Participant category used to interpret participant_id, such as team or player. Known
@@ -1990,7 +1991,7 @@ pub struct OddsDiscoveryMeta {
     /// UTC upper bound used for the event date scope.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date_to: Option<String>,
-    /// Lookback window used for steamer detection.
+    /// How many minutes back we looked for moves (steamers only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_minutes: Option<i64>,
     /// `true` when the newest price change in the answer is more than 15 minutes old. Left out
@@ -2029,7 +2030,7 @@ pub struct OddsPrice {
     /// TheRundown market-definition identifier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_id: Option<i64>,
-    /// Identifier of the event-market participant row.
+    /// The participant in this market at this sportsbook. Every sportsbook has its own number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_participant_id: Option<i64>,
     /// Identifier of the team, player or other selection participant.
@@ -2042,8 +2043,8 @@ pub struct OddsPrice {
     /// Market period identifier; 0 is full game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<i64>,
-    /// Stored line value or selection label. Exact-line filters compare this string after
-    /// trimming surrounding whitespace.
+    /// The selection. On a spread or a total, the number: `+3.5` or `224.5`. On a player prop or
+    /// a team total, the number with its side: `Over 25.5`. On a moneyline, the team's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// Current quoted odds, American by default; odds_format can return decimal, fractional or
@@ -2114,7 +2115,7 @@ pub struct BestPricesRow {
     /// TheRundown market-definition identifier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_id: Option<i64>,
-    /// Identifier of the event-market participant row.
+    /// The participant in this market at this sportsbook. Every sportsbook has its own number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_participant_id: Option<i64>,
     /// Identifier of the team, player or other selection participant.
@@ -2127,7 +2128,9 @@ pub struct BestPricesRow {
     /// Market period identifier; 0 is full game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<i64>,
-    /// Best selected line for this event/market/participant selection.
+    /// The line of the best price. On a spread or a total, the number: `+3.5` or `224.5`. On a
+    /// player prop or a team total, the number with its side: `Over 25.5`. On a moneyline, the
+    /// team's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// Highest-ranked matching open price; omitted when no eligible price is available.
@@ -2175,11 +2178,11 @@ pub struct ConsensusSide {
     /// Under).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_type: Option<i64>,
-    /// Identifier of the event-market participant row.
+    /// The participant in this market at this sportsbook. Every sportsbook has its own number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_participant_id: Option<i64>,
-    /// Stored line value or selection label. Exact-line filters compare this string after
-    /// trimming surrounding whitespace.
+    /// The selection. On a spread or a total, the number: `+3.5` or `224.5`. On a player prop or
+    /// a team total, the number with its side: `Over 25.5`. On a moneyline, the team's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// De-vigged consensus probability for this selection, as a fraction from 0 to 1.
@@ -2338,8 +2341,8 @@ pub struct ConsensusMarket {
     /// Market period identifier; 0 is full game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<i64>,
-    /// Stored line value or selection label. Exact-line filters compare this string after
-    /// trimming surrounding whitespace.
+    /// The number of the first entry in `sides`, without a plus sign: `4.5` means that the first
+    /// side has `+4.5`. Missing on a moneyline.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// Method used to remove sportsbook margin: power, multiplicative, shin or curve.
@@ -2457,7 +2460,8 @@ pub struct DislocationRow {
     /// Market period identifier; 0 is full game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<i64>,
-    /// Stored line value or selection label when present.
+    /// The selection. On a spread or a total, the number: `+3.5` or `224.5`. On a player prop or
+    /// a team total, the number with its side: `Over 25.5`. On a moneyline, the team's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// Which side of the bet the price is for: `over` or `under`, `yes` or `no`, or a letter
@@ -2473,7 +2477,7 @@ pub struct DislocationRow {
     /// Under).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_type: Option<i64>,
-    /// Market participant identifier when present.
+    /// The participant in this market at this sportsbook. Every sportsbook has its own number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_participant_id: Option<i64>,
     /// Venue affiliate identifier.
@@ -2670,7 +2674,7 @@ pub struct OutlierPrice {
     /// TheRundown market-definition identifier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_id: Option<i64>,
-    /// Identifier of the event-market participant row.
+    /// The participant in this market at this sportsbook. Every sportsbook has its own number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_participant_id: Option<i64>,
     /// Identifier of the team, player or other selection participant.
@@ -2683,8 +2687,8 @@ pub struct OutlierPrice {
     /// Market period identifier; 0 is full game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<i64>,
-    /// Stored line value or selection label. Exact-line filters compare this string after
-    /// trimming surrounding whitespace.
+    /// The selection. On a spread or a total, the number: `+3.5` or `224.5`. On a player prop or
+    /// a team total, the number with its side: `Over 25.5`. On a moneyline, the team's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// Current quoted odds, American by default; odds_format can return decimal, fractional or
@@ -2815,7 +2819,8 @@ pub struct ParlayLegRequest {
     /// Under).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_type: Option<i64>,
-    /// Identifier of the event-market participant row.
+    /// The participant in this market at one sportsbook. Every sportsbook has its own number, so
+    /// use `participant_id` to compare sportsbooks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub market_participant_id: Option<i64>,
     /// Ranking hint for total-style markets (over ranks the lowest line first, under ranks the
@@ -2823,8 +2828,8 @@ pub struct ParlayLegRequest {
     /// line to select the side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<String>,
-    /// Stored line value or selection label. Exact-line filters compare this string after
-    /// trimming surrounding whitespace.
+    /// The line of the selection, exactly as the event list has it. On a player prop or a team
+    /// total, with its side: `Over 25.5`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// Whether alternate/extended lines may be considered when an exact line is not supplied.
@@ -2861,8 +2866,7 @@ pub struct FuturesMeta {
     /// request.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delta_last_id: Option<IntOrString>,
-    /// Opaque keyset token for the next page. Present only while more rows exist; absent on the
-    /// last page. Pass back verbatim as `cursor`.
+    /// The token for the next page. Missing on the last page. Send it back unchanged as `cursor`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
     /// Number of events on this page (the length of `events`). Always present.
@@ -2872,14 +2876,13 @@ pub struct FuturesMeta {
     /// the last page. Always present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_more: Option<bool>,
-    /// Number of events matching your filters across ALL pages, so you can size a listing without
-    /// walking every page. Counts events, not markets; the keyset cursor does not affect it.
-    /// Always present.
+    /// Number of events that match your filters, on all pages together. It counts events, not
+    /// markets, and is the same on every page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<i64>,
-    /// Opaque enabled-sportsbook visibility token. Retain it with the snapshot and pass it to
-    /// polling requests as affiliate_visibility_token; a changed token requires replacing
-    /// retained state.
+    /// Stands for the set of sportsbooks that were available when this response was built. Send
+    /// it as `affiliate_visibility_token` with every request for changes. When it is out of date,
+    /// you get `409`: load your data again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_visibility_token: Option<String>,
 }
@@ -2895,9 +2898,8 @@ pub struct FuturesSettlement {
     /// anything else as grading in progress; the vocabulary may grow.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
-    /// Canonical name of the winning participant. Present once settled, for winner-shaped markets
-    /// only: entry markets (Top 10, Make The Cut) grade per participant and settle without a
-    /// single winner.
+    /// Name of the winning participant, once the market is settled. Only markets with one winner
+    /// have it: markets such as Top 10 or Make The Cut are graded per participant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub winning_line: Option<String>,
     /// Participant ID of the winner, matching `markets[].participants[].id`. Present once
@@ -2931,8 +2933,8 @@ pub struct FuturesSchedule {
 #[serde(default)]
 #[non_exhaustive]
 pub struct FuturesEvent {
-    /// Opaque hash identifying the competition. Stable for the life of the competition: the
-    /// public handle across snapshots and the delta feed.
+    /// The competition's ID. It stays the same until the competition is over, in lists and in
+    /// updates.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -3059,9 +3061,9 @@ pub struct FuturesProgress {
 #[serde(default)]
 #[non_exhaustive]
 pub struct FuturesLeaderEntry {
-    /// In `leaders`, the same team participant ID space `markets[].participants[].id` and
-    /// `progress.entries[]` use. In `player_leaders`, the normalized player ID space player-prop
-    /// market participants use, a different space from the team IDs.
+    /// In `leaders`, a team ID, as in `markets[].participants[].id` and `progress.entries[]`. In
+    /// `player_leaders`, a player ID, as in the participants of player prop markets. A team and a
+    /// player can have the same number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<i64>,
     /// Display name of the ranked entrant.
@@ -3103,8 +3105,8 @@ pub struct FuturesLeaderStat {
 #[serde(default)]
 #[non_exhaustive]
 pub struct FuturesEventDetail {
-    /// Opaque hash identifying the competition. Stable for the life of the competition: the
-    /// public handle across snapshots and the delta feed.
+    /// The competition's ID. It stays the same until the competition is over, in lists and in
+    /// updates.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -3244,17 +3246,17 @@ pub struct PromotionsResponse {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub promotions: Vec<Promotion>,
-    /// Opaque continuation cursor; null when no further page exists.
+    /// The token for the next page. `null` on the last page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
 }
 
-/// Normalized player profile and roster metadata.
+/// A player with team, position, and personal data.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct PlayerNormalized {
-    /// Normalized player identifier.
+    /// The player's ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<i64>,
     /// Sport identifier returned by the sports directory.
@@ -3425,7 +3427,7 @@ pub struct TeamStats {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PlayerStats {
-    /// Normalized player identifier returned by roster or player endpoints.
+    /// The player's ID, as on the team and player routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player_id: Option<i64>,
     /// Player profile associated with these statistics.
@@ -3491,7 +3493,7 @@ pub struct PlayerStatResponse {
 #[serde(default)]
 #[non_exhaustive]
 pub struct StatsSampleEvent {
-    /// Canonical V2 event identifier.
+    /// The event's ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier; the supplied fixed sample is MLB (3).
@@ -3516,7 +3518,7 @@ pub struct StatsMeta {
     /// Whether the available event statistics are marked complete.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub complete: Option<bool>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
 }
@@ -3538,7 +3540,7 @@ pub struct TeamGameStats {
     /// Definition and display metadata for this statistical value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stat: Option<StatDefinition>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Recorded value for the statistic identified by stat/stat_id; interpret its unit using that
@@ -3615,6 +3617,13 @@ pub struct PlayerGameStatResponse {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub stats: Vec<PlayerGameStats>,
+    /// true if the player dressed but didn't enter the game. Without this field, the API doesn't
+    /// say whether the player took part. false may be added later, so check for true.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub did_not_play: Option<bool>,
+    /// The reason, if it's known. Only present together with did_not_play.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dnp_reason: Option<String>,
 }
 
 /// Fixed historical complete-game statistics example; this is not live coverage or a
@@ -3826,7 +3835,7 @@ pub struct PublicOddsOpeningMarketPrice {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PublicOddsOpeningMarketLine {
-    /// Canonical market-line identifier for this participant's quoted line.
+    /// The line's ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// Prices keyed by sportsbook affiliate ID.
@@ -3846,7 +3855,7 @@ pub struct PublicOddsOpeningMarketLine {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PublicOddsOpeningMarketParticipant {
-    /// Normalized participant identifier, interpreted together with type.
+    /// The participant's ID: the ID of a team, a player, or a result, as `type` says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<i64>,
     /// Participant-kind label, such as TYPE_TEAM or TYPE_PLAYER.
@@ -3855,7 +3864,7 @@ pub struct PublicOddsOpeningMarketParticipant {
     /// Display name of the team, competition, book or market represented by this object.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Canonical lines offered for this participant.
+    /// The participant's lines.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -3921,7 +3930,7 @@ pub struct PublicOddsMarketPrice {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PublicOddsMarketLine {
-    /// Canonical market-line identifier for this participant's quoted line.
+    /// The line's ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// Prices keyed by sportsbook affiliate ID.
@@ -3941,7 +3950,7 @@ pub struct PublicOddsMarketLine {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PublicOddsMarketParticipant {
-    /// Normalized participant identifier, interpreted together with type.
+    /// The participant's ID: the ID of a team, a player, or a result, as `type` says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<i64>,
     /// Participant-kind label, such as TYPE_TEAM or TYPE_PLAYER.
@@ -3950,7 +3959,7 @@ pub struct PublicOddsMarketParticipant {
     /// Display name of the team, competition, book or market represented by this object.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Canonical lines offered for this participant.
+    /// The participant's lines.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4005,7 +4014,7 @@ pub struct PublicOddsEvent {
     /// TheRundown event identifier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
-    /// Legacy compatibility identifier. Do not derive it by reformatting event_id.
+    /// An older ID of the event. Don't use it in requests: send `event_id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_uuid: Option<String>,
     /// TheRundown sport or league identifier; see the Sports reference.
@@ -4023,7 +4032,7 @@ pub struct PublicOddsEvent {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub teams: Vec<TeamNormalized>,
-    /// Normalized teams or competitors for the event.
+    /// The event's teams or competitors. Their IDs are the same for every sportsbook.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4105,7 +4114,7 @@ pub struct PublicScheduleUpcomingEvent {
     /// Event status, scores and venue/broadcast metadata available for this snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score: Option<Score>,
-    /// Normalized teams or competitors for the event.
+    /// The event's teams or competitors. Their IDs are the same for every sportsbook.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4136,7 +4145,7 @@ pub struct PublicScheduleFinalEvent {
     /// Event status, scores and venue/broadcast metadata available for this snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score: Option<Score>,
-    /// Normalized teams or competitors for the event.
+    /// The event's teams or competitors. Their IDs are the same for every sportsbook.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4162,7 +4171,7 @@ pub struct PublicScheduleResponse {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub upcoming: Vec<PublicScheduleUpcomingEvent>,
-    /// Completed events from the public schedule's lookback window.
+    /// Finished events of the past seven days.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4221,7 +4230,7 @@ pub struct PublicScheduleEventPrice {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PublicScheduleEventLine {
-    /// Canonical market-line identifier for this participant's quoted line.
+    /// The line's ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// Prices keyed by sportsbook affiliate ID.
@@ -4241,7 +4250,7 @@ pub struct PublicScheduleEventLine {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PublicScheduleEventParticipant {
-    /// Normalized participant identifier, interpreted together with type.
+    /// The participant's ID: the ID of a team, a player, or a result, as `type` says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<i64>,
     /// Participant-kind label, such as TYPE_TEAM or TYPE_PLAYER.
@@ -4250,7 +4259,7 @@ pub struct PublicScheduleEventParticipant {
     /// Display name of the team, competition, book or market represented by this object.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Canonical lines offered for this participant.
+    /// The participant's lines.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4350,7 +4359,7 @@ pub struct PublicScheduleEventDetail {
     /// Event status, scores and venue/broadcast metadata available for this snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score: Option<Score>,
-    /// Normalized teams or competitors for the event.
+    /// The event's teams or competitors. Their IDs are the same for every sportsbook.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4385,7 +4394,7 @@ pub struct PublicTournamentEvent {
     /// TheRundown event identifier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
-    /// Legacy compatibility identifier. Do not derive it by reformatting event_id.
+    /// An older ID of the event. Don't use it in requests: send `event_id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_uuid: Option<String>,
     /// TheRundown sport or league identifier; see the Sports reference.
@@ -4403,7 +4412,7 @@ pub struct PublicTournamentEvent {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub teams: Vec<TeamNormalized>,
-    /// Normalized teams or competitors for the event.
+    /// The event's teams or competitors. Their IDs are the same for every sportsbook.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4412,7 +4421,7 @@ pub struct PublicTournamentEvent {
     /// Season and fixture metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schedule: Option<Schedule>,
-    /// Always empty on this keyless tournament route; no odds or market data are exposed.
+    /// Always empty: this route has no odds.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4425,7 +4434,7 @@ pub struct PublicTournamentEvent {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PublicTournamentResponse {
-    /// Reserved response metadata; currently an empty object on this keyless route.
+    /// Always an empty object on this route.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<serde_json::Map<String, serde_json::Value>>,
     /// Tournament fixtures and score state included in the cached public schedule.
@@ -4436,7 +4445,7 @@ pub struct PublicTournamentResponse {
     pub events: Vec<PublicTournamentEvent>,
 }
 
-/// Legacy scheduled-event summary.
+/// A scheduled event, without prices.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -4444,11 +4453,11 @@ pub struct ScheduledEvent {
     /// Schedule row identifier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
-    /// Legacy event UUID used for ordering and cursor-based requests; distinct from the canonical
-    /// event_id.
+    /// An older ID of the event. Only the V1 schedule uses it, for paging (`last_event_uuid`). In
+    /// all other requests, send `event_id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_uuid: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -4460,10 +4469,10 @@ pub struct ScheduledEvent {
     /// Year identifying the season, which can span two calendar years.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub season_year: Option<i64>,
-    /// Normalized team ID of the away team.
+    /// The away team's ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_team_id: Option<i64>,
-    /// Normalized team ID of the home team.
+    /// The home team's ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_team_id: Option<i64>,
     /// Display name of the away team.
@@ -4533,15 +4542,15 @@ pub struct ScheduledEvent {
     /// Human-readable status detail. Omitted when empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_status_detail: Option<String>,
-    /// Normalized profile of the away team.
+    /// The away team.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away_team_detail: Option<TeamNormalized>,
-    /// Normalized profile of the home team.
+    /// The home team.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_team_detail: Option<TeamNormalized>,
 }
 
-/// Legacy schedule listing response.
+/// A list of scheduled events.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -4562,7 +4571,7 @@ pub struct V1EventTeam {
     /// Team identifier returned by the team and roster endpoints.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_id: Option<i64>,
-    /// Normalized team identifier used to join team metadata across sportsbooks.
+    /// The team's ID in `teams_normalized`. It is the same for every sportsbook.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_normalized_id: Option<i64>,
     /// Team or competitor display name in this event.
@@ -4576,7 +4585,7 @@ pub struct V1EventTeam {
     pub is_away: Option<bool>,
 }
 
-/// Legacy moneyline odds update.
+/// A moneyline in V1 format.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -4584,7 +4593,7 @@ pub struct V1Moneyline {
     /// Line identifier, as used by the V1 line routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_id: Option<i64>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -4593,13 +4602,13 @@ pub struct V1Moneyline {
     /// Sportsbook or exchange identifier returned by the affiliates directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affiliate_id: Option<i64>,
-    /// Away team moneyline. 0.0001 = off the board.
+    /// The away team's price. `0.0001` means that it is closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moneyline_away: Option<NumberOrString>,
     /// Signed change in away-side moneyline odds from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moneyline_away_delta: Option<f64>,
-    /// Home-side moneyline odds; 0.0001 indicates off board.
+    /// The home team's price. `0.0001` means that it is closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moneyline_home: Option<NumberOrString>,
     /// Signed change in home-side moneyline odds from the preceding stored update.
@@ -4629,7 +4638,7 @@ pub struct V1Moneyline {
     pub period_description: Option<String>,
 }
 
-/// Legacy spread odds update, including alternate spreads when present.
+/// A spread in V1 format, with alternate spreads when there are any.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -4637,7 +4646,7 @@ pub struct V1Spread {
     /// Line identifier, as used by the V1 line routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_id: Option<i64>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -4658,13 +4667,15 @@ pub struct V1Spread {
     /// Signed change in home-side spread handicap from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_spread_home_delta: Option<f64>,
-    /// Odds offered on the away-side spread.
+    /// The price of the away team's spread. `0.0001` means that it is closed, even if the spread
+    /// still shows a number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_spread_away_money: Option<NumberOrString>,
     /// Signed change in odds offered on the away-side spread from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_spread_away_money_delta: Option<f64>,
-    /// Odds offered on the home-side spread.
+    /// The price of the home team's spread. `0.0001` means that it is closed, even if the spread
+    /// still shows a number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_spread_home_money: Option<NumberOrString>,
     /// Signed change in odds offered on the home-side spread from the preceding stored update.
@@ -4696,7 +4707,7 @@ pub struct V1Spread {
     pub extended_spreads_fingerprint: Option<String>,
 }
 
-/// Legacy total odds update, including alternate totals when present.
+/// A total in V1 format, with alternate totals when there are any.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -4704,7 +4715,7 @@ pub struct V1Total {
     /// Line identifier, as used by the V1 line routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_id: Option<i64>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -4725,13 +4736,15 @@ pub struct V1Total {
     /// Signed change in under-side total threshold from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_under_delta: Option<f64>,
-    /// Odds offered on the over side.
+    /// The price of the over. `0.0001` means that it is closed, even if the total still shows a
+    /// number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_over_money: Option<NumberOrString>,
     /// Signed change in odds offered on the over side from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_over_money_delta: Option<f64>,
-    /// Odds offered on the under side.
+    /// The price of the under. `0.0001` means that it is closed, even if the total still shows a
+    /// number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_under_money: Option<NumberOrString>,
     /// Signed change in odds offered on the under side from the preceding stored update.
@@ -4771,7 +4784,7 @@ pub struct V1LineTeam {
     /// Team identifier returned by the team and roster endpoints.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_id: Option<i64>,
-    /// Normalized team identifier used to join team metadata across sportsbooks.
+    /// The team's ID in `teams_normalized`. It is the same for every sportsbook.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_normalized_id: Option<i64>,
     /// Team or competitor display name.
@@ -4785,12 +4798,12 @@ pub struct V1LineTeam {
     pub is_away: Option<bool>,
 }
 
-/// Legacy sportsbook line with period-specific prices.
+/// One sportsbook's line in V1 format.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct V1Line {
-    /// Legacy line identifier used by the V1 line-history routes.
+    /// The line's ID in V1, for the V1 line history routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_id: Option<i64>,
     /// Moneyline quotes for this period. `null` when the API can't confirm which team a price
@@ -4822,7 +4835,7 @@ pub struct V1Line {
     pub period_description: Option<String>,
 }
 
-/// Legacy lines grouped into full-game, period and live-period segments.
+/// V1 lines by period: the full game, its parts, and in play.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -4871,7 +4884,7 @@ pub struct V1LinePeriods {
     pub period_live_fourth_period: Option<V1Line>,
 }
 
-/// Legacy event representation with teams, score and line-based odds.
+/// An event in V1 format, with teams, score, and lines.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -4892,11 +4905,11 @@ pub struct V1Event {
         skip_serializing_if = "HashMap::is_empty"
     )]
     pub affiliate_deep_link_types: HashMap<String, String>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
-    /// Legacy event UUID used for ordering and cursor-based requests; distinct from the canonical
-    /// event_id.
+    /// An older ID of the event. Only the V1 schedule uses it, for paging (`last_event_uuid`). In
+    /// all other requests, send `event_id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_uuid: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -4920,7 +4933,7 @@ pub struct V1Event {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub teams: Vec<V1EventTeam>,
-    /// Normalized team or competitor metadata for joining across sportsbooks.
+    /// The event's teams or competitors. Their IDs are the same for every sportsbook.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -4949,7 +4962,7 @@ pub struct V1Event {
     pub pitcher_home: Option<Pitcher>,
 }
 
-/// Legacy event listing or delta response.
+/// Events in V1 format, from a list or a request for changes.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -5214,7 +5227,7 @@ pub struct V1TeamTotal {
     /// Line identifier, as used by the V1 line routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_id: Option<i64>,
-    /// Canonical event identifier; preserve the exact string in subsequent requests.
+    /// The event's ID. Send it unchanged in other requests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Sport identifier returned by the sports directory.
@@ -5235,13 +5248,15 @@ pub struct V1TeamTotal {
     /// Signed change in under-side total threshold from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_under_delta: Option<f64>,
-    /// Odds offered on the over side.
+    /// The price of the over. `0.0001` means that it is closed, even if the total still shows a
+    /// number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_over_money: Option<NumberOrString>,
     /// Signed change in odds offered on the over side from the preceding stored update.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_over_money_delta: Option<f64>,
-    /// Odds offered on the under side.
+    /// The price of the under. `0.0001` means that it is closed, even if the total still shows a
+    /// number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_under_money: Option<NumberOrString>,
     /// Signed change in odds offered on the under side from the preceding stored update.
