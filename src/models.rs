@@ -2443,7 +2443,7 @@ pub struct BulkConsensusResponse {
     pub consensus: Vec<ConsensusMarket>,
 }
 
-/// Ranked positive-edge price dislocation compared against fair-value sportsbook consensus.
+/// A +EV price compared with the fair odds from independent sportsbooks.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -2470,7 +2470,7 @@ pub struct DislocationRow {
     /// `participant_id` for that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<String>,
-    /// Participant identifier for the dislocated side.
+    /// Participant identifier for the selected side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<i64>,
     /// Numeric participant type, when present: `1` team, `2` player, `3` result (such as Over or
@@ -2516,7 +2516,7 @@ pub struct DislocationRow {
     /// Expected value percentage relative to fair_probability.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ev_pct: Option<f64>,
-    /// Full Kelly staking fraction for the dislocation.
+    /// Full Kelly fraction for this price.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kelly_fraction: Option<f64>,
     /// USD size the exchange reports for this price. What it measures depends on the venue, as
@@ -2552,7 +2552,7 @@ pub struct DislocationRow {
     pub updated_at: Option<String>,
 }
 
-/// Cross-venue dislocations response.
+/// +EV prices and result metadata.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -2560,7 +2560,7 @@ pub struct DislocationsResponse {
     /// Response source, freshness, result count and diagnostic metadata.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<OddsDiscoveryMeta>,
-    /// Ranked positive-edge dislocation rows.
+    /// Ranked +EV prices.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"
@@ -2626,7 +2626,7 @@ pub struct OddsSampleResponse {
     /// Sample fair-value sportsbook consensus with exchange cross-checks (Ultra+).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub consensus: Option<serde_json::Map<String, serde_json::Value>>,
-    /// Sample ranked positive-edge cross-venue dislocation rows (Ultra+).
+    /// Fixed example of +EV prices. The sample is free with any valid API key.
     #[serde(
         deserialize_with = "crate::values::list",
         skip_serializing_if = "Vec::is_empty"

@@ -11,8 +11,8 @@ use crate::query::Query;
 use crate::response::Response;
 use crate::transport::{encode_body, path_segment, require_segment, require_text, CallOptions, Operation};
 
-/// The odds endpoints: derived odds views: best price, consensus, dislocations, steamers,
-/// outliers, sample showcase and same-book parlay prices. Reach it as `client.odds()`.
+/// The odds endpoints: best prices, consensus, +EV (positive expected value), steamers, outliers,
+/// sample odds and same-book parlay prices. Reach it as `client.odds()`.
 #[derive(Debug, Clone, Copy)]
 pub struct Odds<'a> {
     pub(crate) client: &'a Client,
@@ -242,13 +242,14 @@ impl Odds<'_> {
         }
     }
 
-    /// Gets cross-venue dislocations.
+    /// Gets +EV (positive expected value) prices by event ID.
     ///
-    /// Finds prices of one game that pay more than the fair value, before the start. It looks at
-    /// exchanges such as Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini, Fanatics
-    /// Markets, Matchbook, and Onyx Odds, or at sportsbooks if you set `venue_type`. The [fair
-    /// value](https://docs.therundown.io/guides/fair-value-consensus) is the average of several
-    /// sportsbooks without their margin. The largest difference comes first.
+    /// Pass `event_id` in the query to compare the prices for one game. A price has
+    /// [+EV](https://docs.therundown.io/guides/plus-ev) when it pays more than the [fair
+    /// odds](https://docs.therundown.io/guides/fair-value-consensus). The API ranks prices by
+    /// probability edge unless you set `sort=ev` for expected return or `sort=profit` for
+    /// estimated profit in dollars. Set `venue_type=sportsbook` for sportsbooks or
+    /// `venue_type=all` to include them alongside exchanges.
     ///
     /// - `event_id`: the `event_id` of the game, from any list of events. Required.
     ///
@@ -275,13 +276,14 @@ impl Odds<'_> {
         }
     }
 
-    /// Gets event cross-venue dislocations.
+    /// Gets +EV (positive expected value) prices for one event.
     ///
-    /// Finds prices of one game that pay more than the fair value, before the start. It looks at
-    /// exchanges such as Kalshi, Polymarket, Polymarket US, Novig, ProphetX, Gemini, Fanatics
-    /// Markets, Matchbook, and Onyx Odds, or at sportsbooks if you set `venue_type`. The [fair
-    /// value](https://docs.therundown.io/guides/fair-value-consensus) is the average of several
-    /// sportsbooks without their margin. The largest difference comes first.
+    /// Pass `eventID` in the path. You get the same +EV prices as a [request with `event_id` in
+    /// the query](https://docs.therundown.io/api-reference/generated/v2-odds/get-ev). A price has
+    /// [+EV](https://docs.therundown.io/guides/plus-ev) when it pays more than the [fair
+    /// odds](https://docs.therundown.io/guides/fair-value-consensus). The API ranks prices by
+    /// probability edge unless you set `sort=ev` for expected return or `sort=profit` for
+    /// estimated profit in dollars.
     ///
     /// - `event_id`: the `event_id` of the game, from any list of events.
     ///
@@ -308,13 +310,14 @@ impl Odds<'_> {
         }
     }
 
-    /// Gets cross-venue dislocations by sport and date.
+    /// Gets +EV (positive expected value) prices by sport and date.
     ///
-    /// Finds prices that pay more than the fair value, in all games of a sport on one day, before
-    /// their start. It looks at exchanges such as Kalshi, Polymarket, Polymarket US, Novig,
-    /// ProphetX, Gemini, Fanatics Markets, Matchbook, and Onyx Odds, or at sportsbooks if you set
-    /// `venue_type`. The [fair value](https://docs.therundown.io/guides/fair-value-consensus) is
-    /// the average of several sportsbooks without their margin.
+    /// Compare prematch prices for all games on one date. Set `offset` to choose when the day
+    /// starts. A price has [+EV](https://docs.therundown.io/guides/plus-ev) when it pays more
+    /// than the [fair odds](https://docs.therundown.io/guides/fair-value-consensus). The API
+    /// ranks prices by probability edge unless you set `sort=ev` for expected return or
+    /// `sort=profit` for estimated profit in dollars. Set `venue_type=sportsbook` for sportsbooks
+    /// or `venue_type=all` to include them alongside exchanges.
     ///
     /// - `sport_id`: sport ID, such as 2 for NFL, 4 for NBA or 6 for NHL. The sports list returns
     ///   every ID.

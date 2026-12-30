@@ -13,7 +13,7 @@ The number is 2 because a public field is gone. Every other public name of the c
 
 If you use the tag `v1.0.0` from GitHub, there is more. The crate on crates.io was built one commit after the tag and already had these changes:
 
-- `client.odds().dislocations`, `client.odds().dislocations_for_event` and `client.odds().dislocations_by_date` for the cross-venue dislocations endpoints, with `VenueType` and `DislocationSort` parameter enums and `DislocationRow` / `DislocationsResponse` models.
+- `client.odds().dislocations`, `client.odds().dislocations_for_event` and `client.odds().dislocations_by_date` for +EV (positive expected value) prices, with `VenueType` and `DislocationSort` parameter enums and `DislocationRow` / `DislocationsResponse` models.
 - `client.odds().sample` for the fixed `GET /api/v2/odds/sample` showcase (`OddsSampleResponse`, zero data points).
 - Public odds, schedule and tournament events use the shared types. Every field is still there. If your code names one of the old types, use the new one:
 
